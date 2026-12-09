@@ -531,6 +531,139 @@ def compute(lg):
                         round_value=round_value, base_ppg=round(base, 1),
                         lost=sorted(lost, key=lambda r: (r["round"], r["year"], r["pick"])))
 
+    # ---- awards: per season and all-time (everyone, past and present)
+    def top2(d, hi=True, key=lambda v: v):
+        return sorted(d.items(), key=lambda kv: key(kv[1]), reverse=hi)
+
+    nm = lambda o: N(o) if o in names else o  # noqa: E731
+
+    def award(k, ranked, fmt_v, detail=lambda o, v: ""):
+        """Winner(s) and runner-up; exact ties share the award."""
+        if not ranked:
+            return None
+        best = ranked[0][1]
+        tied = [o for o, v in ranked if v == best]
+        rest = [(o, v) for o, v in ranked if v != best]
+        return dict(key=k, winner=" & ".join(nm(o) for o in tied), tie=len(tied) > 1, value=fmt_v(best), detail=detail(ranked[0][0], best),
+                    runner=nm(rest[0][0]) if rest else None, runner_value=fmt_v(rest[0][1]) if rest else None)
+
+    inj_lost = (injuries or {}).get("lost", [])
+    by_season, AT = {}, defaultdict(lambda: defaultdict(float))
+    at_scores, at_low, at_games = defaultdict(list), [], defaultdict(int)
+    for y in years:
+        S = seasons[y]
+        reg = [m for m in S["matchups"] if not m["playoff"]]
+        if not reg:
+            continue
+        exp, act, _, _ = allplay(reg)
+        scores, pa, close_l, highs = defaultdict(list), defaultdict(float), defaultdict(int), defaultdict(int)
+        weeks = defaultdict(list)
+        for m in reg:
+            for o, sc, os_ in ((m["a"], m["a_score"], m["b_score"]), (m["b"], m["b_score"], m["a_score"])):
+                scores[o].append(sc); pa[o] += os_; weeks[m["week"]].append((o, sc))
+                if sc < os_ and os_ - sc < 5:
+                    close_l[o] += 1
+                if sc > 0:
+                    at_low.append((o, sc, int(y), m["week"]))
+        for w, rows in weeks.items():
+            hi = max(sc for _, sc in rows)
+            for o, sc in rows:
+                if sc == hi:
+                    highs[o] += 1
+        luck = {o: act[o] - exp[o] for o in exp}
+        sd = {o: statistics.pstdev(v) for o, v in scores.items() if len(v) >= 3}
+        lows = {}
+        for o, v in scores.items():
+            nz = [x for x in v if x > 0]
+            if nz:
+                lows[o] = min(nz)
+        fin = {t["owner_id"]: t.get("final_standing") or 0 for t in S["teams"]}
+        if S["complete"] and any(fin.values()):
+            worst = max(fin.values())
+            last = {o: f for o, f in fin.items() if f == worst}
+            toilet = [(o, "last place") for o in last] + [(o, f"{f}th") for o, f in sorted(fin.items(), key=lambda kv: -kv[1]) if o not in last][:1]
+        else:
+            wl = defaultdict(float)
+            for m in reg:
+                if m["a_score"] > m["b_score"]: wl[m["a"]] += 1
+                elif m["b_score"] > m["a_score"]: wl[m["b"]] += 1
+                else: wl[m["a"]] += .5; wl[m["b"]] += .5
+            order = sorted(scores, key=lambda o: (wl[o], sum(scores[o])))
+            toilet = [(o, f"{wl[o]:g}-{len(scores[o]) - wl[o]:g} so far") for o in order[:2]]
+        wk_bench = defaultdict(float)
+        for l in S.get("lineups", []):
+            wk_bench[l["owner"]] += max(0.0, l["optimal"] - l["actual"])
+        yp = [p for p in picks if p["year"] == int(y)]
+        steal = sorted([p for p in yp if p["round"] >= 3], key=lambda p: -p["delta"])[:2]
+        bust = sorted([p for p in yp if p["round"] <= 2], key=lambda p: p["delta"])[:2]
+        yinj = defaultdict(float)
+        for x in inj_lost:
+            if x["year"] == int(y):
+                yinj[x["owner"]] += x["cost"]
+        A_ = [
+            dict(key="toilet", winner=N(toilet[0][0]), value=toilet[0][1], detail="",
+                 runner=N(toilet[1][0]) if len(toilet) > 1 else None, runner_value=toilet[1][1] if len(toilet) > 1 else None),
+            award("horseshoe", top2(luck), lambda v: f"+{v:.1f} wins"),
+            award("robbed", top2(luck, hi=False), lambda v: f"{v:.1f} wins"),
+            award("bench", top2(wk_bench), lambda v: f"{v:,.0f} pts") if wk_bench else None,
+            award("heartbreak", top2(close_l), lambda v: f"{v:g} losses") if close_l else None,
+            award("punching", top2(pa), lambda v: f"{v:,.0f} pts against"),
+            award("coaster", top2(sd), lambda v: f"±{v:.1f} pts a week"),
+            award("icecold", top2(lows, hi=False), lambda v: f"{v:.1f} pts"),
+            award("baller", top2(highs), lambda v: f"{v:g} weekly highs") if highs else None,
+            dict(key="galaxy", winner=steal[0]["owner"], value=f"{steal[0]['delta']:+.0f} pts", detail=f"{steal[0]['player']} · Rd {steal[0]['round']}",
+                 runner=steal[1]["owner"] if len(steal) > 1 else None, runner_value=f"{steal[1]['player']} {steal[1]['delta']:+.0f}" if len(steal) > 1 else None) if steal else None,
+            dict(key="wasted", winner=bust[0]["owner"], value=f"{bust[0]['delta']:+.0f} pts", detail=f"{bust[0]['player']} · Rd {bust[0]['round']}",
+                 runner=bust[1]["owner"] if len(bust) > 1 else None, runner_value=f"{bust[1]['player']} {bust[1]['delta']:+.0f}" if len(bust) > 1 else None) if bust else None,
+            award("er", top2(yinj), lambda v: f"−{v:.0f} pts to injuries") if yinj else None,
+        ]
+        by_season[y] = dict(complete=S["complete"], awards=[x for x in A_ if x])
+        # all-time tallies
+        if S["complete"]:
+            for o in [o for o, _ in toilet if _ == "last place"]:
+                AT["toilet"][o] += 1
+        for o, v in close_l.items(): AT["heartbreak"][o] += v
+        for o, v in highs.items(): AT["baller"][o] += v
+        for o, v in scores.items():
+            at_scores[o] += v; at_games[o] += len(v); AT["pa"][o] += pa[o]
+    pa_pg = {o: AT["pa"][o] / at_games[o] for o in at_games if at_games[o] >= 28}
+    avg_fin = {r["owner"]: r["avg_finish"] or 0 for r in table}
+    sd_all = {o: statistics.pstdev(v) for o, v in at_scores.items() if len(v) >= 28}
+    luck_all = {r["owner"]: r["luck"] for r in table}
+    bench_pw = {r["owner"]: r["per_week"] for r in (bench["by_owner"] if bench else [])}
+    inj_seasons = defaultdict(set)
+    for k in (injuries or {}).get("den", {}):
+        yy, _, _, oo = k.split("|"); inj_seasons[oo].add(yy)
+    inj_tot = defaultdict(float)
+    for x in inj_lost: inj_tot[x["owner"]] += x["cost"]
+    inj_ps = {o: inj_tot[o] / len(inj_seasons[o]) for o in inj_seasons if len(inj_seasons[o]) >= 3}
+    low_sorted = sorted(at_low, key=lambda r: r[1])[:2]
+    all_steals = sorted([p for p in picks if p["round"] >= 3], key=lambda p: -p["delta"])[:2]
+    all_busts = sorted([p for p in picks if p["round"] <= 2], key=lambda p: p["delta"])[:2]
+    AL = [
+        (lambda r: dict(r, winner=r["winner"].split(" & ")[0], tie=False,
+                        runner=r["winner"].split(" & ")[1] if " & " in r["winner"] else r["runner"],
+                        runner_value=r["value"] if " & " in r["winner"] else r["runner_value"])
+         if r else None)(award("toilet", sorted(((o, v) for o, v in AT["toilet"].items()),
+                                                key=lambda kv: (kv[1], avg_fin.get(nm(kv[0]), 0)), reverse=True),
+                               lambda v: f"{v:g}× last place")) if AT["toilet"] else None,
+        award("horseshoe", top2(luck_all), lambda v: f"{v:+.1f} wins career"),
+        award("robbed", top2(luck_all, hi=False), lambda v: f"{v:+.1f} wins career"),
+        award("bench", top2(bench_pw), lambda v: f"{v:.1f} pts a week") if bench_pw else None,
+        award("heartbreak", top2(AT["heartbreak"]), lambda v: f"{v:g} close losses"),
+        award("punching", top2(pa_pg), lambda v: f"{v:.1f} pts against per game"),
+        award("coaster", top2(sd_all), lambda v: f"±{v:.1f} pts a week"),
+        dict(key="icecold", winner=N(low_sorted[0][0]), value=f"{low_sorted[0][1]:.1f} pts", detail=f"{low_sorted[0][2]} · week {low_sorted[0][3]}",
+             runner=N(low_sorted[1][0]) if len(low_sorted) > 1 else None, runner_value=f"{low_sorted[1][1]:.1f} ({low_sorted[1][2]})" if len(low_sorted) > 1 else None) if low_sorted else None,
+        award("baller", top2(AT["baller"]), lambda v: f"{v:g} weekly highs"),
+        dict(key="galaxy", winner=all_steals[0]["owner"], value=f"{all_steals[0]['delta']:+.0f} pts", detail=f"{all_steals[0]['player']} · Rd {all_steals[0]['round']} · {all_steals[0]['year']}",
+             runner=all_steals[1]["owner"] if len(all_steals) > 1 else None, runner_value=f"{all_steals[1]['player']} {all_steals[1]['delta']:+.0f}" if len(all_steals) > 1 else None) if all_steals else None,
+        dict(key="wasted", winner=all_busts[0]["owner"], value=f"{all_busts[0]['delta']:+.0f} pts", detail=f"{all_busts[0]['player']} · Rd {all_busts[0]['round']} · {all_busts[0]['year']}",
+             runner=all_busts[1]["owner"] if len(all_busts) > 1 else None, runner_value=f"{all_busts[1]['player']} {all_busts[1]['delta']:+.0f}" if len(all_busts) > 1 else None) if all_busts else None,
+        award("er", top2(inj_ps), lambda v: f"−{v:.0f} pts a season") if inj_ps else None,
+    ]
+    awards = dict(alltime=[x for x in AL if x], seasons={y: by_season[y] for y in by_season})
+
     # ---- individual histories (active managers only)
     latest = seasons[years[-1]]
     active_ids = {t["owner_id"] for t in latest["teams"]}
@@ -664,7 +797,7 @@ def compute(lg):
                                                         for r in rows]),
                        bench={k: round(v, 1) for k, v in bench_now.items()})
     return dict(key=lg["key"], name=lg["name"], years=[int(y) for y in years], alltime=alltime, current=current, injuries=injuries,
-                individuals=individuals)
+                individuals=individuals, awards=awards)
 
 
 # ----------------------------------------------------------------------------- render

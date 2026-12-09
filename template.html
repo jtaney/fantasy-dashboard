@@ -155,6 +155,18 @@
      box-shadow:inset 0 1px 0 rgba(255,255,255,.15);max-width:220px}
   a.olink{color:var(--text);cursor:pointer;border-bottom:1px dotted rgba(255,255,255,.35)}
   a.olink:hover{color:var(--accent)}
+  .awards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .award{position:relative;background:linear-gradient(#1d1d1d,#070707);border:1px solid #000;border-radius:9px;padding:16px 16px 14px;text-align:center;
+     box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(255,210,63,.18),0 4px 14px rgba(0,0,0,.45)}
+  .award::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;border-radius:9px 9px 0 0;background:linear-gradient(90deg,#b8860b,#ffd23f,#b8860b)}
+  .aw-e{font-size:38px;line-height:1;margin:2px 0 6px}
+  .aw-t{font-family:var(--cond);font-stretch:condensed;font-style:italic;font-weight:800;text-transform:uppercase;font-size:20px;color:var(--gold);letter-spacing:.02em}
+  .aw-what{font-size:12px;color:var(--muted);margin:2px 0 10px}
+  .aw-w{font-family:var(--cond);font-stretch:condensed;font-weight:800;text-transform:uppercase;font-size:24px;line-height:1.1;overflow-wrap:anywhere}
+  .aw-tie{font-size:11px;vertical-align:3px;background:#333;color:#fff;border-radius:3px;padding:1px 5px;font-family:inherit}
+  .aw-v{color:#9fe58f;font-weight:600;font-size:14px;margin-top:3px}
+  .aw-q{font-size:13.5px;color:#d6dcd6;font-style:italic;margin:10px 0 8px;line-height:1.45}
+  .aw-r{font-size:12px;color:#c2c9c2;border-top:1px solid #262626;padding-top:8px}
   @media (max-width:520px){
     header{padding-top:9px}
     .top h1,#lname{font-size:21px}
@@ -185,6 +197,7 @@
     <button data-t="all">All-time</button>
     <button data-t="inj">Injuries</button>
     <button data-t="ind">Individual analytics</button>
+    <button data-t="awd">Awards</button>
     <button data-t="faq">FAQ</button>
   </div>
 </div></header>
@@ -260,7 +273,7 @@ function render() {
   charts.forEach(c => c.destroy()); charts = [];
   const L = DASH.leagues[cur];
   const banner = DASH.sample ? '<div class="banner">Sample data. Run build_dashboard.py without --sample to load your real leagues.</div>' : '';
-  $('#main').innerHTML = banner + (tab === 'all' ? allTime(L) : tab === 'faq' ? faq(L) : tab === 'inj' ? injuries(L) : tab === 'ind' ? individual(L) : season(L));
+  $('#main').innerHTML = banner + (tab === 'all' ? allTime(L) : tab === 'faq' ? faq(L) : tab === 'inj' ? injuries(L) : tab === 'ind' ? individual(L) : tab === 'awd' ? awardsTab(L) : season(L));
   drawCharts(L);
   document.querySelectorAll('table.sortable').forEach(makeSortable);
 }
@@ -608,6 +621,56 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-inj]'); if (!a) return;
   INJ.owner = a.dataset.inj; INJ.year = 'all'; INJ.pos = 'all'; tab = 'inj'; render();
 });
+
+/* ---------------- AWARDS ---------------- */
+const AWARD = {
+  toilet:     { e: '🚽', t: 'Toilet Bowl Champion', what: 'Last place.',
+    q: ['{w} finished dead last. The trophy is a plunger and it is not getting cleaned.', 'Somebody had to be last, and {w} volunteered with real conviction.', '{w}: proof that showing up to the draft is optional.'] },
+  horseshoe:  { e: '🍀', t: 'The Horseshoe', what: 'Most wins above what their scoring deserved (luck).',
+    q: ['{w}: {v} above what their scoring deserved. Check their pockets for four-leaf clovers.', 'Opponents kept laying eggs against {w}. Statistically, this is witchcraft.', '{w} did not win the games so much as the games lost to {w}.'] },
+  robbed:     { e: '😤', t: 'Robbed Blind', what: 'Fewest wins compared with what their scoring deserved.',
+    q: ['{w} scored enough to win more, but kept facing the guy who went off that week. {v}. Somebody call the commissioner.', '{w} would like to speak to the schedule\'s manager.', 'Every week {w} lost, the opponent had their best game of the year. Every. Week.'] },
+  bench:      { e: '🪑', t: 'Furniture Salesman', what: 'Most points left on the bench.',
+    q: ['{w} left {v} on the bench. Great players, terrific chairs.', '{w}\'s bench outscored some starting lineups. Respectfully: start them.', 'Start/sit decisions by {w} were made with a dartboard. The dartboard is undefeated.'] },
+  heartbreak: { e: '💔', t: 'Heartbreak Kid', what: 'Most losses by less than 5 points.',
+    q: ['{v} for {w}, all by under 5 points. One extra point from a completely different life.', 'If {w} had a dollar for every close loss, they could afford a better kicker.', '{w} has watched more Monday-night garbage-time touchdowns go the wrong way than anyone alive.'] },
+  punching:   { e: '🎯', t: 'Human Punching Bag', what: 'Most points scored against them.',
+    q: ['{v} for {w}. Everyone saves their best game for {w}.', '{w} is the league\'s get-right game. Bring snacks.', 'Facing {w} is the fantasy equivalent of a bye week for the other guy.'] },
+  coaster:    { e: '🎢', t: 'Roller Coaster', what: 'Wildest week-to-week swings in scoring.',
+    q: ['{w}\'s scores swung {v}. 150 one week, 70 the next. Please keep your arms inside the ride.', 'Nobody, including {w}, knows which team is showing up on Sunday.', '{w} is either winning the week or getting lapped. There is no middle.'] },
+  icecold:    { e: '🥶', t: 'Ice Cold', what: 'Lowest single-week score.',
+    q: ['{w} put up {v}. Were the starters asleep, injured, or just on a bye? Yes.', '{v} from {w}. Kickers have outscored that by themselves.', '{w} took the week off and forgot to tell the lineup.'] },
+  baller:     { e: '🔥', t: 'Weekly Baller', what: 'Most weeks as the league\'s top scorer.',
+    q: ['{v} for {w}. The rest of the league was playing for second.', 'When {w} is on, everyone else might as well set their lineup to "auto".', '{w} drops a 160 like it\'s nothing. Report them to the league office.'] },
+  galaxy:     { e: '🔮', t: 'Galaxy Brain', what: 'Best draft steal: biggest late-round pick payoff (vs. same position & round).',
+    q: ['{w} grabbed {d} and he went {v} over expectations. Either a genius or a lucky guess. We\'ll never know.', '{w} saw something in {d} that nobody else did. Insufferable about it ever since.', 'While everyone else drafted kickers, {w} found {d}. Unforgivable.'] },
+  wasted:     { e: '💸', t: 'Wasted First Rounder', what: 'Worst early-round bust (rounds 1–2).',
+    q: ['{w} spent a premium pick on {d}. Result: {v}. That pick could have been literally anyone.', '{d} was supposed to carry {w}. Instead {w} carried {d}.', 'Somewhere, {w} is still explaining the {d} pick to their group chat.'] },
+  er:         { e: '🏥', t: 'Frequent Flyer at the ER', what: 'Most fantasy value lost to season-ending injuries.',
+    q: ['{v} for {w}. Their roster has its own wing at the hospital.', 'Drafting a player for {w} should come with a waiver form.', '{w}\'s team doctor has been asked to stop answering the phone.'] },
+};
+let AWY = 'all';
+const hashStr = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+function awardsTab(L) {
+  const A = L.awards;
+  if (!A) return `<p class="muted">No awards yet.</p>`;
+  const yrs = Object.keys(A.seasons).sort().reverse();
+  if (AWY !== 'all' && !A.seasons[AWY]) AWY = 'all';
+  const list = AWY === 'all' ? A.alltime : A.seasons[AWY].awards;
+  const inProg = AWY !== 'all' && !A.seasons[AWY].complete;
+  let h = `<section><div class="sthead"><h2>🏆 The Awards</h2>
+    <label class="msel">Season <select id="awdyear"><option value="all"${AWY === 'all' ? ' selected' : ''}>All-time</option>${yrs.map(y => `<option value="${y}"${AWY === y ? ' selected' : ''}>${y}${A.seasons[y].complete ? '' : ' (so far)'}</option>`).join('')}</select></label></div>
+    <div class="note" style="margin:-2px 0 4px">${AWY === 'all' ? 'Career honors, past and present members. Some awards need a few seasons of history to qualify.' : `The ${AWY} season${inProg ? ' so far, so these can still change' : ''}.`} Acceptance speeches limited to 30 seconds.</div></section><section><div class="awards">`;
+  list.forEach(a => {
+    const m = AWARD[a.key]; if (!m) return;
+    const q = m.q[hashStr(a.key + AWY) % m.q.length].replaceAll('{w}', a.winner).replaceAll('{v}', a.value).replaceAll('{d}', (a.detail || '').split(' · ')[0]);
+    h += `<div class="award"><div class="aw-e">${m.e}</div><div class="aw-t">${esc(m.t)}</div><div class="aw-what">${esc(m.what)}</div>
+      <div class="aw-w">${esc(a.winner)}${a.tie ? ' <span class="aw-tie">tie</span>' : ''}</div><div class="aw-v">${esc(a.value)}${a.detail ? ` · ${esc(a.detail)}` : ''}</div>
+      <div class="aw-q">“${esc(q)}”</div>${a.runner ? `<div class="aw-r">Runner-up: ${esc(a.runner)} <span class="muted">(${esc(a.runner_value)})</span></div>` : ''}</div>`;
+  });
+  return h + `</div></section>`;
+}
+document.addEventListener('change', e => { if (e.target.id === 'awdyear') { AWY = e.target.value; render(); } });
 
 /* ---------------- GLOSSARY / FAQ ---------------- */
 const GLOSS = {
