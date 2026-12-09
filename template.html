@@ -383,7 +383,7 @@ const GLOSS = {
   ppg: { t: 'Points per game', s: 'Average points scored per regular-season game, across every season played.' },
   h2h: { t: 'Head-to-head', s: `Each square is the row manager's record against the column manager, across every game they've ever played, playoffs included. Green means the row manager owns the matchup.` },
   records: { t: 'Records', s: `Single-game bests and worsts across every season, playoffs included. The lowest score ignores games where a team scored 0 (usually an empty or abandoned roster).` },
-  fallen: { t: 'Active vs. the Fallen', s: `Active managers own a team in the current season. The Fallen are managers who have left the league; their last season is shown next to their name. Every all-time table and chart has its own Everyone / Active / The Fallen buttons.` },
+  fallen: { t: 'Active vs. the Fallen', s: `Active managers own a team in the current season. The Fallen are managers who have left the league; their last season is shown next to their name. Every all-time table and chart shows active managers by default; its Everyone and The Fallen buttons bring in former managers.` },
   accounts: { t: 'How managers are tracked', s: `Managers are tracked by their ESPN account, not their team name, so renaming a team keeps all your history.`,
     l: [`If someone plays under several ESPN accounts with the same name, they're combined into one manager automatically. Different names (like a married or changed name) are combined when the commissioner links them.`,
         `If a team was handed to a new person, they show up as a new manager.`] },
@@ -447,12 +447,13 @@ document.addEventListener('click', e => {
 /* ---------------- ACTIVE / FALLEN FILTERS ---------------- */
 const FILT = {};   // section id -> 'all' | 'active' | 'fallen'
 const isActive = (L, name) => { const r = L.alltime.table.find(t => t.owner === name); return r ? r.active : true; };
-const keep = (L, id, name) => { const f = FILT[id] || 'all'; return f === 'all' || (f === 'active') === isActive(L, name); };
+const DEF_FILT = 'active';
+const keep = (L, id, name) => { const f = FILT[id] || DEF_FILT; return f === 'all' || (f === 'active') === isActive(L, name); };
 function fseg(L, id, names) {
   const nAct = names.filter(n => isActive(L, n)).length, nGone = names.length - nAct;
   if (!nGone) return '';
-  const f = FILT[id] || 'all';
-  return `<div class="seg fseg" data-fid="${id}">` + [['all', `Everyone (${names.length})`], ['active', `Active (${nAct})`], ['fallen', `The Fallen (${nGone})`]]
+  const f = FILT[id] || DEF_FILT;
+  return `<div class="seg fseg" data-fid="${id}">` + [['active', `Active (${nAct})`], ['all', `Everyone (${names.length})`], ['fallen', `The Fallen (${nGone})`]]
     .map(([k, l]) => `<button type="button" data-f="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('') + `</div>`;
 }
 const emptyMsg = '<p class="muted" style="padding:12px 14px;margin:0">No one in this group.</p>';
