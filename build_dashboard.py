@@ -300,7 +300,7 @@ def compute(lg):
     N = lambda o: names.get(o, str(o))  # noqa: E731
 
     st = defaultdict(lambda: dict(seasons=0, w=0, l=0, t=0, pf=0.0, games=0, titles=0, finishes=[],
-                                  exp=0.0, act=0.0, playoffs=0))
+                                  exp=0.0, act=0.0, playoffs=0, ap=[0, 0, 0]))
     h2h = defaultdict(lambda: defaultdict(lambda: [0, 0]))
     rec = dict(high=None, low=None, blowout=None, closest=None)
     luck_seasons, champions = [], []
@@ -313,12 +313,16 @@ def compute(lg):
             ra = 1 if m["a_score"] > m["b_score"] else 0.5 if m["a_score"] == m["b_score"] else 0
             weeks[m["week"]] += [(m["a"], m["a_score"], ra), (m["b"], m["b_score"], 1 - ra)]
         exp, act = defaultdict(float), defaultdict(float)
+        rec = defaultdict(lambda: [0, 0, 0])  # raw all-play wins, losses, ties against every other team
         for rows in weeks.values():
             for o, s, r in rows:
                 beat = sum((s2 < s) + 0.5 * (s2 == s) for o2, s2, _ in rows if o2 != o)
                 exp[o] += beat / max(1, len(rows) - 1)
                 act[o] += r
-        return exp, act, len(weeks)
+                for o2, s2, _ in rows:
+                    if o2 != o:
+                        rec[o][0 if s > s2 else 1 if s < s2 else 2] += 1
+        return exp, act, len(weeks), rec
 
     for y in years:
         S = seasons[y]
@@ -359,9 +363,11 @@ def compute(lg):
                 st[o]["games"] += 1
                 st[o]["pf"] += s
                 st[o]["w" if s > os_ else "l" if s < os_ else "t"] += 1
-        exp, act, _ = allplay(reg)
+        exp, act, _, aprec = allplay(reg)
         for o in exp:
             st[o]["exp"] += exp[o]
+            for i in range(3):
+                st[o]["ap"][i] += aprec[o][i]
             st[o]["act"] += act[o]
             luck_seasons.append(dict(owner=N(o), year=int(y), luck=round(act[o] - exp[o], 2),
                                      wins=act[o], exp=round(exp[o], 1)))
@@ -390,6 +396,8 @@ def compute(lg):
                           playoffs=s["playoffs"],
                           avg_finish=round(statistics.mean(s["finishes"]), 1) if s["finishes"] else None,
                           luck=round(s["act"] - s["exp"], 1),
+                          ap_w=s["ap"][0], ap_l=s["ap"][1], ap_t=s["ap"][2],
+                          ap_pct=round((s["ap"][0] + 0.5 * s["ap"][2]) / sum(s["ap"]), 3) if sum(s["ap"]) else 0,
                           active=o in latest_owners, last_year=s.get("last_year")))
     table.sort(key=lambda r: (-r["titles"], -r["pct"]))
 
@@ -421,7 +429,7 @@ def compute(lg):
     S = seasons[years[-1]] if years else None
     if S and not S["complete"]:
         reg = [m for m in S["matchups"] if not m["playoff"]]
-        exp, act, nweeks = allplay(reg)
+        exp, act, nweeks, aprec = allplay(reg)
         scores = defaultdict(dict)
         wl = defaultdict(lambda: [0, 0, 0])
         pa = defaultdict(float)
@@ -440,6 +448,7 @@ def compute(lg):
             ap = exp[o] / max(1, nweeks)
             rows.append(dict(id=o, owner=N(o), team=teamname[o], w=w, l=l, t=ti, pf=round(sum(scores[o].values()), 1),
                              pa=round(pa[o], 1), allplay=round(ap, 3), luck=round(act[o] - exp[o], 1),
+                             ap_w=aprec[o][0], ap_l=aprec[o][1], ap_t=aprec[o][2],
                              power=round(0.65 * ap + 0.35 * (w + 0.5 * ti) / g, 3),
                              high=max(scores[o].values(), default=0)))
         # playoff odds: Monte Carlo over the remaining regular-season schedule

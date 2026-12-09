@@ -269,11 +269,11 @@ function season(L) {
   h += `</div></section>`;
 
   h += `<section><h2>${tip('Power rankings', 'power')} &amp; ${tip('playoff odds', 'odds')}</h2><div class="scroll"><table class="sortable"><thead><tr>
-    <th>Manager</th><th>Record</th><th>${tip('PF', 'pfpa')}</th><th>${tip('PA', 'pfpa')}</th><th>${tip('All-play', 'allplay')}</th><th>${tip('Luck', 'luck')}</th><th>${tip(`Playoff odds (top ${S.playoff_teams})`, 'odds')}</th></tr></thead><tbody>`;
+    <th>Manager</th><th>Record</th><th>${tip('PF', 'pfpa')}</th><th>${tip('PA', 'pfpa')}</th><th>${tip('All-play record', 'allplay')}</th><th>${tip('All-play %', 'allplay')}</th><th>${tip('Luck', 'luck')}</th><th>${tip(`Playoff odds (top ${S.playoff_teams})`, 'odds')}</th></tr></thead><tbody>`;
   rows.forEach((r, i) => {
     h += `<tr><td><b>${i + 1}.</b> ${esc(r.owner)} <span class="muted">${esc(r.team)}</span></td>
       <td data-v="${r.w + r.t / 2}">${r.w}-${r.l}${r.t ? '-' + r.t : ''}</td><td>${fmt(r.pf)}</td><td>${fmt(r.pa)}</td>
-      <td data-v="${r.allplay}">${pct(r.allplay)}</td><td class="${cls(r.luck)}" data-v="${r.luck}">${sgn(r.luck)}</td>
+      <td data-v="${r.ap_w + r.ap_t / 2}">${r.ap_w}-${r.ap_l}${r.ap_t ? '-' + r.ap_t : ''}</td><td data-v="${r.allplay}">${pct(r.allplay)}</td><td class="${cls(r.luck)}" data-v="${r.luck}">${sgn(r.luck)}</td>
       <td data-v="${r.odds}" style="text-align:left"><span class="bar" style="width:${Math.max(2, r.odds * 90)}px;background:${r.odds >= .5 ? C.accent : C.warn}"></span>${pct(r.odds)}</td></tr>`;
   });
   h += `</tbody></table></div><div class="note">Power = 65% all-play win rate + 35% actual win rate. Odds simulate the remaining regular season 5,000 times from each team's scoring average and spread.</div></section>`;
@@ -305,12 +305,12 @@ function allTime(L) {
 
   h += `<section><div class="sthead"><h2>${tip('All-time standings', 'fallen')}</h2>${fseg(L, 'standings', A.table.map(t => t.owner))}</div>
     <div class="scroll"><table class="sortable" id="atst"><thead><tr>
-    <th>${tip('Manager', 'accounts')}</th><th>Yrs</th><th>${tip('Record', 'winpct')}</th><th>${tip('Win %', 'winpct')}</th><th>${tip('Pts/gm', 'ppg')}</th><th>Titles</th><th>${tip('Playoffs', 'playoffs')}</th><th>${tip('Avg finish', 'avgfinish')}</th><th>${tip('Luck', 'luck')}</th></tr></thead><tbody>`;
+    <th>${tip('Manager', 'accounts')}</th><th>Yrs</th><th>${tip('Record', 'winpct')}</th><th>${tip('Win %', 'winpct')}</th><th>${tip('Pts/gm', 'ppg')}</th><th>Titles</th><th>${tip('Playoffs', 'playoffs')}</th><th>${tip('Avg finish', 'avgfinish')}</th><th>${tip('All-play record', 'allplay')}</th><th>${tip('All-play %', 'allplay')}</th><th>${tip('Luck', 'luck')}</th></tr></thead><tbody>`;
   A.table.forEach(t => {
     const hide = !keep(L, 'standings', t.owner);
     h += `<tr data-owner="${esc(t.owner)}"${hide ? ' class="hidden"' : ''}><td>${esc(t.owner)}${t.active ? '' : ` <span class="muted gone">last ’${String(t.last_year).slice(2)}</span>`}</td><td>${t.seasons}</td><td data-v="${t.w}">${t.w}-${t.l}${t.t ? '-' + t.t : ''}</td><td data-v="${t.pct}">${fmt(t.pct, 3).replace(/^0/, '')}</td>
       <td>${fmt(t.ppg)}</td><td>${t.titles ? '🏆'.repeat(Math.min(t.titles, 5)) : '<span class="muted">0</span>'}</td><td>${t.playoffs}</td>
-      <td data-v="${t.avg_finish ?? 99}">${fmt(t.avg_finish)}</td><td class="${cls(t.luck)}" data-v="${t.luck}">${sgn(t.luck)}</td></tr>`;
+      <td data-v="${t.avg_finish ?? 99}">${fmt(t.avg_finish)}</td><td data-v="${t.ap_w + t.ap_t / 2}">${t.ap_w}-${t.ap_l}${t.ap_t ? '-' + t.ap_t : ''}</td><td data-v="${t.ap_pct}">${fmt(t.ap_pct, 3).replace(/^0/, '')}</td><td class="${cls(t.luck)}" data-v="${t.luck}">${sgn(t.luck)}</td></tr>`;
   });
   h += `</tbody></table></div><div class="note">Regular-season record. Tap a column header to sort.</div></section>`;
 
@@ -336,7 +336,8 @@ const short = n => n.split(' ')[0].slice(0, 8);
 const GLOSS = {
   allplay: { t: 'All-play record', s: 'Your record if you played every team in the league every week, not just your one opponent. It shows how good your scoring really was, with the schedule taken out.',
     l: [`Each week, your score is compared with every other team's score that week. Each team you outscored counts as a win, each team that outscored you as a loss.`,
-        `Over a season, the share of those games you'd have won is your all-play win %. On the This season tab it's shown as a percentage.`],
+        `All-play record counts every one of those comparisons. In a 12-team league each week adds 11 games, so a 14-week season is 154 all-play games: a team that went 98-56 beat the other teams' scores 98 times.`,
+        `All-play % is the share of those games won (ties count half). It's the fairest single measure of how good a team's scoring was: 50% is exactly average.`],
     tipEx: `Example: in a 12-team league you score the 4th-most points. You beat 8 of the other 11 teams, so that week counts as 8 ÷ 11 = 0.73 all-play wins.`,
     ex: `In a 12-team league you score the 4th-most points in week 1. You'd have beaten 8 of the other 11 teams, so that week counts as 8 ÷ 11 = 0.73 all-play wins, even if your actual opponent happened to be the one team that outscored everybody.` },
   luck: { t: 'Luck', s: 'Actual wins minus all-play wins. Positive (green) means you won more games than your scoring deserved; negative (red) means the schedule robbed you.',
