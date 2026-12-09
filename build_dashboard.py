@@ -141,20 +141,21 @@ def fetch_season(league_id, year, s2, swid, season_year):
             print(f"    game logs unavailable: {e}")
             break
         for pl in (got if isinstance(got, list) else [got]):
-            weeks = {w: bool((v or {}).get("breakdown")) for w, v in (pl.stats or {}).items()
+            weeks = {w: (bool((v or {}).get("breakdown")), (v or {}).get("points") or 0) for w, v in (pl.stats or {}).items()
                      if isinstance(w, int) and w > 0 and (upto is None or w <= upto)}
             games[pl.playerId] = weeks
-    if games and not any(any(w.values()) for w in games.values()):
+    if games and not any(p for w in games.values() for p, _ in w.values()):
         games = {}  # ESPN keeps no game logs for this season
 
     def game_log(pid):
         weeks = games.get(pid)
         if weeks is None:
             return {}
-        played = [w for w, p in weeks.items() if p]
+        played = [w for w, (p, _) in weeks.items() if p]
         last = max(played) if played else 0
-        missed_after = sum(1 for w, p in weeks.items() if w > last and not p)
-        return dict(games=len(played), last_game=last, missed_after=missed_after)
+        missed = sorted(w for w, (p, _) in weeks.items() if w > last and not p)
+        return dict(games=len(played), last_game=last, missed_after=len(missed), missed_weeks=missed,
+                    season_pts=round(sum(pts for p, pts in weeks.values() if p), 1))
 
     draft = []
     for pk in picks_raw:
@@ -178,7 +179,8 @@ def fetch_league(cfg, s2, swid):
         path = CACHE / f"{key}_{year}.json"
         if path.exists():
             cached = json.loads(path.read_text())
-            stale = year >= 2019 and cached.get("draft") and ("pos" not in cached["draft"][0] or "logs" not in cached)
+            stale = year >= 2019 and cached.get("draft") and ("pos" not in cached["draft"][0] or "logs" not in cached
+                                                          or (cached.get("logs") and not any("season_pts" in d for d in cached["draft"])))
             if cached.get("complete") and not stale:
                 seasons[str(year)] = cached
                 continue
@@ -485,24 +487,49 @@ def compute(lg):
                      by_owner=sorted([dict(owner=k, avg=round(statistics.mean(v), 1)) for k, v in dg.items()],
                                      key=lambda r: -r["avg"]))
 
-    # ---- season-ending absences: drafted players who stopped playing with 4+ games left and never returned
+    # ---- season-ending absences: drafted players who stopped playing with 4+ games left and never returned.
+    # Each one is weighted by draft round and timing: a round's value is what picks from that round typically score
+    # per game in this league, above what the last 3 rounds score (about waiver level); values never rise with later
+    # rounds. Cost = round value x fantasy weeks missed.
     injuries = None
     log_years = [y for y in years if seasons[y].get("logs")]
     if log_years:
+        by_r = defaultdict(list)
+        for y in log_years:
+            for d in seasons[y].get("draft", []):
+                if d.get("pos") != "D/ST" and d.get("games"):
+                    by_r[d["round"]].append(d["season_pts"] / d["games"])
+        rounds_ = sorted(by_r)
+        late = [x for r in rounds_[-3:] for x in by_r[r]]
+        base = statistics.mean(late) if late else 0
+        round_value, prev = {}, None
+        for r in rounds_:
+            v = max(0.5, statistics.mean(by_r[r]) - base)
+            prev = v if prev is None else min(prev, v)
+            round_value[r] = round(prev, 2)
+
         den, lost = defaultdict(int), []
         for y in log_years:
             S = seasons[y]
+            last_fwk = max((m["week"] for m in S["matchups"]), default=0)
+            if not S["complete"] and S.get("logs_upto"):
+                last_fwk = min(max(last_fwk, S["logs_upto"]), S["logs_upto"])
             for d in S.get("draft", []):
                 if d.get("pos") == "D/ST" or "missed_after" not in d:
                     continue
                 pos = d.get("pos") or "?"
                 den[f"{y}|{d['round']}|{pos}|{N(d['owner'])}"] += 1
                 if d["missed_after"] >= 4:
+                    fwm = sum(1 for w in d.get("missed_weeks", []) if w <= last_fwk)
+                    ppg = round_value.get(d["round"], 0.5)
                     lost.append(dict(year=int(y), round=d["round"], pick=d["pick"], owner=N(d["owner"]), player=d["player"],
                                      pos=pos, last=d["last_game"], games=d["games"], missed=d["missed_after"],
+                                     fwm=fwm, ppg=round(ppg, 1), cost=round(ppg * fwm, 1),
                                      current=not S["complete"]))
         injuries = dict(years=[int(y) for y in log_years], current=int(years[-1]) if not seasons[years[-1]]["complete"] else None,
-                        upto=seasons[years[-1]].get("logs_upto"), den=den, lost=sorted(lost, key=lambda r: (r["round"], r["year"], r["pick"])))
+                        upto=seasons[years[-1]].get("logs_upto"), den=den,
+                        round_value=round_value, base_ppg=round(base, 1),
+                        lost=sorted(lost, key=lambda r: (r["round"], r["year"], r["pick"])))
 
     alltime = dict(table=table, h2h=dict(owners=owners, m=matrix), records=rec, champions=champions[::-1],
                    luck_seasons=sorted(luck_seasons, key=lambda r: -r["luck"]), bench=bench, draft=draft)

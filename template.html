@@ -150,6 +150,11 @@
   .ichip{display:inline-block;margin:2px 8px 4px 0;font-size:13px}
   .ichip.cur b{color:var(--gold)}
   .iseg button{padding:3px 10px;font-size:12px}
+  .msel{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;font-weight:600}
+  .msel select{background:linear-gradient(#3b3b3b,#151515);color:#fff;border:1px solid #000;border-radius:5px;padding:6px 10px;font:inherit;font-size:14px;
+     box-shadow:inset 0 1px 0 rgba(255,255,255,.15);max-width:220px}
+  a.olink{color:var(--text);cursor:pointer;border-bottom:1px dotted rgba(255,255,255,.35)}
+  a.olink:hover{color:var(--accent)}
   @media (max-width:520px){
     header{padding-top:9px}
     .top h1,#lname{font-size:21px}
@@ -342,65 +347,138 @@ function allTime(L) {
 const short = n => n.split(' ')[0].slice(0, 8);
 
 /* ---------------- INJURIES ---------------- */
-const INJ = { year: 'all', pos: 'all' };
+const INJ = { year: 'all', pos: 'all', owner: 'all' };
+const pts0 = n => Math.round(n).toLocaleString();
 function injSel(L) {
   const I = L.injuries, yOk = y => INJ.year === 'all' || +INJ.year === y, pOk = p => INJ.pos === 'all' || p === INJ.pos;
-  const lost = I.lost.filter(r => yOk(r.year) && pOk(r.pos));
-  const byRound = {}, byOwner = {};
+  const oOk = o => INJ.owner === 'all' || o === INJ.owner;
+  const all = I.lost.filter(r => yOk(r.year) && pOk(r.pos));
+  const byRound = {}, byOwner = {}, byOY = {};
   for (const [k, n] of Object.entries(I.den)) {
     const [y, r, p, o] = k.split('|');
     if (!yOk(+y) || !pOk(p)) continue;
-    (byRound[r] ??= { picks: 0, lost: [] }).picks += n;
-    (byOwner[o] ??= { picks: 0, lost: 0 }).picks += n;
+    const O = (byOwner[o] ??= { picks: 0, lost: 0, cost: 0, early: 0, years: new Set(), worst: null });
+    O.picks += n; O.years.add(+y);
+    (byOY[o + '|' + y] ??= { owner: o, year: +y, lost: 0, cost: 0 });
+    if (oOk(o)) (byRound[r] ??= { picks: 0, lost: [] }).picks += n;
   }
-  lost.forEach(x => { byRound[x.round].lost.push(x); byOwner[x.owner].lost++; });
-  return { lost, byRound, byOwner };
+  all.forEach(x => {
+    const O = byOwner[x.owner]; O.lost++; O.cost += x.cost; if (x.round <= 3) O.early++;
+    if (!O.worst || x.cost > O.worst.cost) O.worst = x;
+    const oy = byOY[x.owner + '|' + x.year]; oy.lost++; oy.cost += x.cost;
+    if (oOk(x.owner)) byRound[x.round].lost.push(x);
+  });
+  const owners = Object.entries(byOwner).map(([o, v]) => ({ owner: o, ...v, seasons: v.years.size, per: v.cost / Math.max(1, v.years.size) }));
+  const lgAvg = owners.reduce((a, o) => a + o.cost, 0) / Math.max(1, owners.reduce((a, o) => a + o.seasons, 0));
+  owners.forEach(o => o.vs = o.per - lgAvg);
+  return { lost: all.filter(x => oOk(x.owner)), all, byRound, owners, lgAvg, byOY: Object.values(byOY) };
 }
 function injuries(L) {
   const I = L.injuries;
   if (!I) return `<p class="muted">ESPN has no game logs for this league's seasons, so injuries can't be tracked.</p>`;
-  return `<section><div class="sthead"><h2>${tip('Out for the season, by draft round', 'injury')}</h2></div>
-    <div class="note" style="margin:-2px 0 10px">Drafted players who stopped playing with at least 4 games left and never came back, ${I.years[0]}–${I.years.at(-1)}${I.current ? ` (${I.current} through week ${I.upto}, so some may still return)` : ''}.</div>
+  const names = [...new Set(Object.keys(I.den).map(k => k.split('|')[3]))].sort((a, b) => a.localeCompare(b));
+  if (INJ.owner !== 'all' && !names.includes(INJ.owner)) INJ.owner = 'all';
+  return `<section><div class="sthead"><h2>${tip('Out for the season', 'injury')}</h2>
+      <label class="msel">Manager <select id="injowner"><option value="all">All managers</option>${names.map(n => `<option value="${esc(n)}"${INJ.owner === n ? ' selected' : ''}>${esc(n)}${isActive(L, n) ? '' : ' (fallen)'}</option>`).join('')}</select></label></div>
+    <div class="note" style="margin:-2px 0 10px">Drafted players who stopped playing with at least 4 games left and never came back, ${I.years[0]}–${I.years.at(-1)}${I.current ? ` (${I.current} through week ${I.upto}, so some may still return)` : ''}. Each loss is weighted by ${tip('injury cost', 'injcost')}: draft round × fantasy weeks missed.</div>
     <div class="seg fseg iseg" data-k="year">${[['all', 'All seasons'], ...I.years.map(y => [String(y), y === I.current ? `${y} so far` : String(y)])].map(([k, l]) => `<button type="button" data-v="${k}" class="${INJ.year === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="seg fseg iseg pseg" data-k="pos" style="margin-top:6px">${[['all', 'All positions'], ...['QB', 'RB', 'WR', 'TE', 'K'].map(x => [x, x])].map(([k, l]) => `<button type="button" data-v="${k}" class="${INJ.pos === k ? 'on' : ''}">${l}</button>`).join('')}</div></section>
     <div id="injbody">${injBody(L)}</div>`;
 }
-function injBody(L) {
-  const { lost, byRound, byOwner } = injSel(L);
-  const rounds = Object.keys(byRound).map(Number).sort((a, b) => a - b);
-  const totPicks = rounds.reduce((a, r) => a + byRound[r].picks, 0);
+const posTag = p => p && p !== '?' ? ` <span class="posb">${esc(p)}</span>` : '';
+const injChip = (x, showOwner = true) => `<span class="ichip${x.current ? ' cur' : ''}"><b>${esc(x.player)}</b>${posTag(x.pos)} <span class="muted">’${String(x.year).slice(2)}${showOwner ? ' · ' + esc(x.owner) : ''} · ${x.last ? `last played wk ${x.last}` : 'never played'}${x.current ? ' · still out' : ''}</span> <span class="neg">−${pts0(x.cost)}</span></span>`;
+function injRoundSections(L, sel) {
+  const { byRound } = sel, rounds = Object.keys(byRound).map(Number).sort((a, b) => a - b);
   const rate = r => byRound[r].picks ? byRound[r].lost.length / byRound[r].picks : 0;
-  const risky = rounds.filter(r => byRound[r].picks >= 8).sort((a, b) => rate(b) - rate(a))[0];
-  const own = Object.entries(byOwner).filter(([o]) => keep(L, 'injmgr', o)).sort((a, b) => b[1].lost - a[1].lost || b[1].lost / b[1].picks - a[1].lost / a[1].picks);
-  const early = lost.filter(x => x.round <= 2).sort((a, b) => a.last - b.last)[0];
+  let h = `<section><h2>${tip('Share of each round lost for the season', 'injury')}</h2><div class="chartbox" style="height:280px"><canvas id="injchart"></canvas></div>
+    <div class="note">Bar = percent of that round's picks lost for the season. Hover a bar for the count.</div></section>`;
+  h += `<section><h2>Round by round</h2><div class="scroll"><table class="injt"><thead><tr><th>Round</th><th>Lost</th><th>%</th><th>${tip('Pts lost', 'injcost')}</th><th style="text-align:left">Players</th></tr></thead><tbody>`;
+  rounds.forEach(r => {
+    const R = byRound[r], c = R.lost.reduce((a, x) => a + x.cost, 0);
+    h += `<tr><td>Rd ${r}</td><td>${R.lost.length} of ${R.picks}</td><td>${R.picks ? pct(rate(r)) : '–'}</td><td class="${c ? 'neg' : 'muted'}">${c ? '−' + pts0(c) : '0'}</td><td class="injp">${R.lost.length ? [...R.lost].sort((a, b) => b.cost - a.cost).map(x => injChip(x, INJ.owner === 'all')).join('') : '<span class="muted">None</span>'}</td></tr>`;
+  });
+  return h + `</tbody></table></div></section>`;
+}
+function injBody(L) {
+  const sel = injSel(L), { lost, owners, lgAvg } = sel;
+  const totPicks = Object.values(sel.byRound).reduce((a, r) => a + r.picks, 0);
+  if (INJ.owner !== 'all') return injManager(L, sel, totPicks);
+  const shown = owners.filter(o => keep(L, 'injmgr', o.owner));
+  const minS = Math.min(3, Math.max(0, ...shown.map(o => o.seasons)));
+  const ranked = shown.filter(o => o.seasons >= minS).sort((a, b) => b.per - a.per);
+  const costliest = [...lost].sort((a, b) => b.cost - a.cost)[0];
+  const worstSeason = sel.byOY.filter(x => keep(L, 'injmgr', x.owner)).sort((a, b) => b.cost - a.cost)[0];
   let h = `<section><div class="cards">`;
   h += card('Lost for the season', String(lost.length), `of ${totPicks} drafted players (${totPicks ? pct(lost.length / totPicks) : '–'})`, 'injury');
-  if (risky) h += card('Riskiest round', `Round ${risky}`, `${byRound[risky].lost.length} of ${byRound[risky].picks} picks lost (${pct(rate(risky))})`, 'injury');
-  if (own.length && own[0][1].lost) h += card('Most picks lost', own[0][0], `${own[0][1].lost} of ${own[0][1].picks} drafted players`, 'injury');
-  if (early) h += card('Earliest early-round loss', early.player, `Rd ${early.round} · ${early.owner} · ${early.year}${early.last ? ` · last played wk ${early.last}` : ' · never played'}`, 'injury');
+  if (ranked.length && ranked[0].cost) h += card('Most injury-cursed', ranked[0].owner, `−${pts0(ranked[0].per)} pts per season · ${ranked[0].lost} players lost`, 'injcost');
+  if (ranked.length > 1) h += card('Healthiest drafts', ranked.at(-1).owner, `−${pts0(ranked.at(-1).per)} pts per season · ${ranked.at(-1).lost} players lost`, 'injcost');
+  if (costliest) h += card('Costliest injury', costliest.player, `−${pts0(costliest.cost)} pts · Rd ${costliest.round} · ${costliest.owner} · ${costliest.year}`, 'injcost');
+  if (worstSeason && worstSeason.cost) h += card('Worst injury season', `${worstSeason.owner} ’${String(worstSeason.year).slice(2)}`, `−${pts0(worstSeason.cost)} pts · ${worstSeason.lost} players lost`, 'injcost');
   h += `</div></section>`;
-  h += `<section><h2>${tip('Share of each round lost for the season', 'injury')}</h2><div class="chartbox" style="height:300px"><canvas id="injchart"></canvas></div>
-    <div class="note">Bar = percent of that round's picks lost for the season. Hover a bar for the count.</div></section>`;
-  h += `<section><h2>Round by round</h2><div class="scroll"><table class="injt"><thead><tr><th>Round</th><th>Lost</th><th>%</th><th style="text-align:left">Players</th></tr></thead><tbody>`;
-  rounds.forEach(r => {
-    const R = byRound[r];
-    h += `<tr><td>Rd ${r}</td><td>${R.lost.length} of ${R.picks}</td><td>${R.picks ? pct(rate(r)) : '–'}</td><td class="injp">${R.lost.length ? R.lost.map(x =>
-      `<span class="ichip${x.current ? ' cur' : ''}"><b>${esc(x.player)}</b> <span class="posb">${esc(x.pos)}</span> <span class="muted">’${String(x.year).slice(2)} · ${esc(x.owner)} · ${x.last ? `last played wk ${x.last}` : 'never played'}${x.current ? ' · still out' : ''}</span></span>`).join('') : '<span class="muted">None</span>'}</td></tr>`;
+  h += `<section><div class="sthead"><h2>${tip('Injury cost by manager', 'injcost')}</h2>${fseg(L, 'injmgr', owners.map(o => o.owner))}</div>
+    <div class="chartbox" style="height:${Math.max(220, 26 * shown.length + 60)}px"><canvas id="injmgrchart"></canvas></div>
+    <div class="note">Expected fantasy points lost to season-ending losses, per season played. Dashed line = league average (−${pts0(lgAvg)}).${minS > 1 ? ` Cards only rank managers with ${minS}+ seasons.` : ''}</div>
+    <div class="scroll" style="margin-top:10px"><table class="sortable"><thead><tr><th>Manager</th><th>Seasons</th><th>Drafted</th><th>Lost</th><th>Rd 1–3 lost</th><th>${tip('Pts lost', 'injcost')}</th><th>Per season</th><th>vs. avg</th><th style="text-align:left">Costliest</th></tr></thead><tbody>`;
+  [...shown].sort((a, b) => b.per - a.per).forEach(o => {
+    h += `<tr><td><a class="olink" data-owner="${esc(o.owner)}">${esc(o.owner)}</a></td><td>${o.seasons}</td><td>${o.picks}</td><td>${o.lost}</td><td>${o.early}</td>
+      <td data-v="${o.cost}" class="neg">−${pts0(o.cost)}</td><td data-v="${o.per}" class="neg">−${pts0(o.per)}</td>
+      <td data-v="${o.vs}" class="${o.vs > 0 ? 'neg' : 'pos'}">${o.vs > 0 ? '−' + pts0(o.vs) : '+' + pts0(-o.vs)}</td>
+      <td style="text-align:left">${o.worst ? `${esc(o.worst.player)} <span class="muted">’${String(o.worst.year).slice(2)} · Rd ${o.worst.round}</span>` : '<span class="muted">–</span>'}</td></tr>`;
   });
-  h += `</tbody></table></div></section>`;
-  h += `<section><div class="sthead"><h2>By manager</h2>${fseg(L, 'injmgr', Object.keys(byOwner))}</div><div class="scroll"><table class="sortable"><thead><tr><th>Manager</th><th>Drafted</th><th>Lost for season</th><th>%</th></tr></thead><tbody>`;
-  own.forEach(([o, v]) => { h += `<tr><td>${esc(o)}</td><td>${v.picks}</td><td>${v.lost}</td><td data-v="${v.lost / v.picks}">${pct(v.lost / v.picks)}</td></tr>`; });
-  h += `</tbody></table></div><div class="note">Counts every player each manager drafted in the selected seasons (D/ST excluded).</div></section>`;
-  return h;
+  h += `</tbody></table></div><div class="note">vs. avg: red = lost more than the average manager per season (unlucky), green = lost less. Tap a name to see that manager's injuries.</div></section>`;
+  return h + injRoundSections(L, sel);
+}
+function injManager(L, sel, totPicks) {
+  const o = sel.owners.find(x => x.owner === INJ.owner) || { lost: 0, cost: 0, per: 0, vs: 0, seasons: 0, picks: 0, early: 0 };
+  const ranked = [...sel.owners].sort((a, b) => b.per - a.per), rank = ranked.findIndex(x => x.owner === INJ.owner) + 1;
+  const mine = [...sel.lost].sort((a, b) => b.cost - a.cost);
+  let h = `<section><div class="cards">`;
+  h += card('Injury-luck rank', rank ? `#${rank} of ${ranked.length}` : '–', `#1 = most points lost per season, among all ${ranked.length} managers past and present`, 'injcost');
+  h += card('Players lost', `${o.lost} of ${o.picks}`, `${o.picks ? pct(o.lost / o.picks) : '–'} of drafted players · ${o.early} from rounds 1–3`, 'injury');
+  h += card('Points lost', `−${pts0(o.cost)}`, `−${pts0(o.per)} per season over ${o.seasons} season${o.seasons === 1 ? '' : 's'}`, 'injcost');
+  h += card('vs. league average', o.vs > 0 ? `−${pts0(o.vs)} / season` : `+${pts0(-o.vs)} / season`, o.vs > 0 ? 'more lost than average: unlucky' : 'less lost than average: lucky', 'injcost');
+  if (mine[0]) h += card('Costliest injury', mine[0].player, `−${pts0(mine[0].cost)} pts · Rd ${mine[0].round} · ${mine[0].year}`, 'injcost');
+  h += `</div></section>`;
+  // season by season vs league average that season
+  const yrs = [...new Set(sel.byOY.filter(x => x.owner === INJ.owner).map(x => x.year))].sort();
+  h += `<section><h2>Season by season</h2><div class="scroll"><table><thead><tr><th>Season</th><th>Players lost</th><th>${tip('Pts lost', 'injcost')}</th><th>League avg</th><th>Rank that year</th></tr></thead><tbody>`;
+  yrs.forEach(y => {
+    const row = sel.byOY.filter(x => x.year === y), me = row.find(x => x.owner === INJ.owner);
+    const avg = row.reduce((a, x) => a + x.cost, 0) / row.length, rk = [...row].sort((a, b) => b.cost - a.cost).findIndex(x => x.owner === INJ.owner) + 1;
+    h += `<tr><td>${y}${y === L.injuries.current ? ' (so far)' : ''}</td><td>${me.lost}</td><td class="${me.cost ? 'neg' : 'muted'}">${me.cost ? '−' + pts0(me.cost) : '0'}</td><td class="muted">−${pts0(avg)}</td><td>${rk} of ${row.length}</td></tr>`;
+  });
+  h += `</tbody></table></div><div class="note">Rank 1 = lost the most to injuries that season.</div></section>`;
+  h += `<section><h2>Every season-ending loss</h2><div class="scroll"><table class="sortable"><thead><tr><th>Player</th><th>Season</th><th>Round</th><th>Last played</th><th>Fantasy wks missed</th><th>${tip('Round value', 'injcost')}</th><th>${tip('Pts lost', 'injcost')}</th></tr></thead><tbody>`;
+  mine.forEach(x => {
+    h += `<tr><td><b>${esc(x.player)}</b>${posTag(x.pos)}${x.current ? ' <span class="muted">still out</span>' : ''}</td><td>${x.year}</td><td data-v="${x.round}">Rd ${x.round}.${x.pick}</td><td data-v="${x.last}">${x.last ? 'wk ' + x.last : 'never'}</td><td>${x.fwm}</td><td>${fmt(x.ppg)}/wk</td><td data-v="${x.cost}" class="neg">−${fmt(x.cost)}</td></tr>`;
+  });
+  if (!mine.length) h += `<tr><td colspan="7" class="muted" style="text-align:left">No season-ending losses in this selection.</td></tr>`;
+  h += `</tbody></table></div><div class="note">Pts lost = fantasy weeks missed × round value. Tap a column header to sort.</div></section>`;
+  return h + injRoundSections(L, sel);
 }
 function drawInjChart(L) {
-  const el = document.getElementById('injchart'); if (!el || typeof Chart === 'undefined') return;
-  const old = Chart.getChart(el); if (old) { old.destroy(); charts = charts.filter(c => c !== old); }
-  const { byRound } = injSel(L), rounds = Object.keys(byRound).map(Number).sort((a, b) => a - b);
-  const data = rounds.map(r => byRound[r].picks ? +(100 * byRound[r].lost.length / byRound[r].picks).toFixed(1) : 0);
-  charts.push(new Chart(el, { type: 'bar', data: { labels: rounds.map(r => 'Rd ' + r), datasets: [{ data, backgroundColor: C.warn, borderRadius: 4 }] },
-    options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => { const R = byRound[rounds[c.dataIndex]]; return ` ${c.raw}% · ${R.lost.length} of ${R.picks} picks`; } } } },
-      scales: { y: { beginAtZero: true, ticks: { callback: v => v + '%' } }, x: { grid: { display: false } } } } }));
+  if (typeof Chart === 'undefined') return;
+  const sel = injSel(L);
+  const el = document.getElementById('injchart');
+  if (el) {
+    const old = Chart.getChart(el); if (old) { old.destroy(); charts = charts.filter(c => c !== old); }
+    const { byRound } = sel, rounds = Object.keys(byRound).map(Number).sort((a, b) => a - b);
+    const data = rounds.map(r => byRound[r].picks ? +(100 * byRound[r].lost.length / byRound[r].picks).toFixed(1) : 0);
+    charts.push(new Chart(el, { type: 'bar', data: { labels: rounds.map(r => 'Rd ' + r), datasets: [{ data, backgroundColor: C.warn, borderRadius: 4 }] },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => { const R = byRound[rounds[c.dataIndex]]; return ` ${c.raw}% · ${R.lost.length} of ${R.picks} picks`; } } } },
+        scales: { y: { beginAtZero: true, ticks: { callback: v => v + '%' } }, x: { grid: { display: false } } } } }));
+  }
+  const el2 = document.getElementById('injmgrchart');
+  if (el2) {
+    const old = Chart.getChart(el2); if (old) { old.destroy(); charts = charts.filter(c => c !== old); }
+    const o = sel.owners.filter(x => keep(L, 'injmgr', x.owner)).sort((a, b) => b.per - a.per);
+    const avgLine = { id: 'avgline', afterDatasetsDraw(c) { const x = c.scales.x.getPixelForValue(sel.lgAvg), { top, bottom } = c.chartArea, g = c.ctx;
+      g.save(); g.setLineDash([5, 4]); g.strokeStyle = '#f2f2f2'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke(); g.restore(); } };
+    charts.push(new Chart(el2, { type: 'bar', plugins: [avgLine],
+      data: { labels: o.map(x => x.owner), datasets: [{ data: o.map(x => +x.per.toFixed(1)), backgroundColor: o.map(x => x.per > sel.lgAvg ? C.warn : C.accent), borderRadius: 4 }] },
+      options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => { const x = o[c.dataIndex]; return ` −${pts0(x.per)} pts/season · ${x.lost} lost over ${x.seasons} season${x.seasons === 1 ? '' : 's'}`; } } } },
+        scales: { x: { beginAtZero: true, title: { display: true, text: 'Expected points lost per season' } }, y: { grid: { display: false } } } } }));
+  }
 }
 function redrawInj() {
   const L = DASH.leagues[cur];
@@ -408,11 +486,14 @@ function redrawInj() {
   document.querySelectorAll('#injbody table.sortable').forEach(makeSortable);
 }
 document.addEventListener('click', e => {
+  const a = e.target.closest('.olink');
+  if (a) { INJ.owner = a.dataset.owner; const s = $('#injowner'); if (s) s.value = INJ.owner; redrawInj(); $('#injowner')?.scrollIntoView({ block: 'center' }); return; }
   const b = e.target.closest('.iseg button'); if (!b) return;
   const seg = b.closest('.iseg'); INJ[seg.dataset.k] = b.dataset.v;
   seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   redrawInj();
 });
+document.addEventListener('change', e => { if (e.target.id === 'injowner') { INJ.owner = e.target.value; redrawInj(); } });
 
 /* ---------------- GLOSSARY / FAQ ---------------- */
 const GLOSS = {
@@ -459,6 +540,13 @@ const GLOSS = {
         `Steals are from round 3 or later; busts from rounds 1–2, where expectations were highest. Use the position buttons to see the best and worst picks at just one position.`,
         `Best drafters averages that difference over every pick a manager made. Completed seasons from 2019 on only, the years ESPN has the data for.`],
     ex: `Running backs taken in round 10 averaged 45 points. Your round-10 running back scored 230, so he goes down as +185 pts: a steal compared with other running backs drafted that late.` },
+  injcost: { t: 'Injury cost', s: `Expected fantasy points lost = how valuable the pick was (its draft round) × how many fantasy weeks he missed. Losing a 1st-rounder in week 2 costs far more than losing a 12th-rounder in week 13.`,
+    tipEx: `Example: in the Commish a 1st-round pick is worth about 8 points a week more than a waiver-level player. Nick Chubb (2023, Rd 1) missed 14 fantasy weeks: 14 × 8.3 ≈ 117 points lost.`,
+    l: [`Round value: what players drafted in that round typically score per game in your league (every season since 2019 pooled), minus what players from the last three rounds score, roughly what you could pick up on waivers. Values never go up as rounds get later, and every pick is worth at least half a point a week so no loss counts as zero.`,
+        `Fantasy weeks missed: every week from his injury through the end of your fantasy season (playoffs included), skipping bye weeks.`,
+        `It's based on draft round, not position, on purpose: a late-round quarterback is usually a backup, so losing him barely hurts, even though starting QBs score a lot.`,
+        `Per season: a manager's total divided by the seasons they played, so long-time managers aren't penalised for simply having more seasons. "vs. avg" compares that with the league average per season.`,
+        `Only drafted players count; waiver pickups who got hurt aren't included.`] },
   injury: { t: 'Out for the season', s: `A drafted player who stopped playing with at least 4 games left in the NFL season and never came back that year.`,
     tipEx: `Example: Nick Chubb (2023) played weeks 1–2, then missed every remaining game, so he counts as lost for the season after week 2. A player who misses 6 weeks and then returns does not count.`,
     l: [`ESPN doesn't keep old injury designations, so this is worked out from each player's NFL game log: which weeks he actually played, whether or not he was on a fantasy roster. Bye weeks don't count as missed games.`,
@@ -482,7 +570,7 @@ const FAQ_GROUPS = [
   ['Luck & all-play', ['allplay', 'luck', 'luckseason', 'power']],
   ['This season', ['odds', 'pfpa', 'bench']],
   ['All-time', ['winpct', 'ppg', 'playoffs', 'avgfinish', 'dynasty', 'records', 'h2h', 'draft']],
-  ['Injuries', ['injury']],
+  ['Injuries', ['injury', 'injcost']],
   ['Managers', ['fallen', 'accounts']],
 ];
 function faq(L) {
