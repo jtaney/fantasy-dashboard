@@ -297,45 +297,29 @@ function allTime(L) {
   if (A.bench?.worst.length) { const b = A.bench.worst[0]; h += card('Worst lineup ever', '−' + fmt(b.left, 1) + ' on bench', `${b.owner} · ${wk(b.year, b.week)} (scored ${fmt(b.actual)}, could have ${fmt(b.optimal)})`, 'bench'); }
   h += `</div></section>`;
 
-  const nAct = A.table.filter(t => t.active).length, nGone = A.table.length - nAct;
-  h += `<section><div class="sthead"><h2>${tip('All-time standings', 'fallen')}</h2>${nGone ? `<div class="seg" id="mgrf">
-    <button type="button" data-f="all" class="${mgrFilter === 'all' ? 'on' : ''}">Everyone (${A.table.length})</button>
-    <button type="button" data-f="active" class="${mgrFilter === 'active' ? 'on' : ''}">Active (${nAct})</button>
-    <button type="button" data-f="fallen" class="${mgrFilter === 'fallen' ? 'on' : ''}">The Fallen (${nGone})</button></div>` : ''}</div>
+  h += `<section><div class="sthead"><h2>${tip('All-time standings', 'fallen')}</h2>${fseg(L, 'standings', A.table.map(t => t.owner))}</div>
     <div class="scroll"><table class="sortable" id="atst"><thead><tr>
     <th>${tip('Manager', 'accounts')}</th><th>Yrs</th><th>${tip('Record', 'winpct')}</th><th>${tip('Win %', 'winpct')}</th><th>${tip('Pts/gm', 'ppg')}</th><th>Titles</th><th>${tip('Playoffs', 'playoffs')}</th><th>${tip('Avg finish', 'avgfinish')}</th><th>${tip('Luck', 'luck')}</th></tr></thead><tbody>`;
   A.table.forEach(t => {
-    const hide = (mgrFilter === 'active' && !t.active) || (mgrFilter === 'fallen' && t.active);
-    h += `<tr data-active="${t.active ? 1 : 0}"${hide ? ' class="hidden"' : ''}><td>${esc(t.owner)}${t.active ? '' : ` <span class="muted gone">last ’${String(t.last_year).slice(2)}</span>`}</td><td>${t.seasons}</td><td data-v="${t.w}">${t.w}-${t.l}${t.t ? '-' + t.t : ''}</td><td data-v="${t.pct}">${fmt(t.pct, 3).replace(/^0/, '')}</td>
+    const hide = !keep(L, 'standings', t.owner);
+    h += `<tr data-owner="${esc(t.owner)}"${hide ? ' class="hidden"' : ''}><td>${esc(t.owner)}${t.active ? '' : ` <span class="muted gone">last ’${String(t.last_year).slice(2)}</span>`}</td><td>${t.seasons}</td><td data-v="${t.w}">${t.w}-${t.l}${t.t ? '-' + t.t : ''}</td><td data-v="${t.pct}">${fmt(t.pct, 3).replace(/^0/, '')}</td>
       <td>${fmt(t.ppg)}</td><td>${t.titles ? '🏆'.repeat(Math.min(t.titles, 5)) : '<span class="muted">0</span>'}</td><td>${t.playoffs}</td>
       <td data-v="${t.avg_finish ?? 99}">${fmt(t.avg_finish)}</td><td class="${cls(t.luck)}" data-v="${t.luck}">${sgn(t.luck)}</td></tr>`;
   });
   h += `</tbody></table></div><div class="note">Regular-season record. Tap a column header to sort.</div></section>`;
 
-  h += `<section class="grid2"><div><h2>${tip('Luck (wins vs. all-play)', 'luck')}</h2><div class="chartbox"><canvas id="luck"></canvas></div></div>`;
-  if (A.bench) h += `<div><h2>${tip('Points left on bench / week', 'bench')}</h2><div class="chartbox"><canvas id="bench"></canvas></div></div>`;
+  h += `<section class="grid2"><div><div class="sthead"><h2>${tip('Luck (wins vs. all-play)', 'luck')}</h2>${fseg(L, 'luck', A.table.map(t => t.owner))}</div><div class="chartbox"><canvas id="luck"></canvas></div></div>`;
+  if (A.bench) h += `<div><div class="sthead"><h2>${tip('Points left on bench / week', 'bench')}</h2>${fseg(L, 'bench', A.bench.by_owner.map(x => x.owner))}</div><div class="chartbox"><canvas id="bench"></canvas></div></div>`;
   h += `</section>`;
 
-  // head-to-head
-  const O = A.h2h.owners;
-  h += `<section><h2>${tip("Head-to-head (row's record vs. column)", 'h2h')}</h2><div class="scroll"><table class="h2h"><thead><tr><th></th>${O.map(o => `<th>${esc(short(o))}</th>`).join('')}</tr></thead><tbody>`;
-  A.h2h.m.forEach((row, i) => {
-    h += `<tr><td style="text-align:left"><b>${esc(O[i])}</b></td>` + row.map(c => {
-      if (!c) return '<td class="self"></td>';
-      const [w, l] = c, n = w + l;
-      if (!n) return '<td class="muted">–</td>';
-      const p = w / n, a = Math.min(.75, Math.abs(p - .5) * 1.5 + .08);
-      const bg = p > .5 ? `rgba(76,212,55,${a})` : p < .5 ? `rgba(255,90,78,${a})` : 'transparent';
-      return `<td style="background:${bg}">${w}-${l}</td>`;
-    }).join('') + '</tr>';
-  });
-  h += `</tbody></table></div><div class="note">Includes playoffs. Green = row owns the matchup.</div></section>`;
+  h += `<section><div class="sthead"><h2>${tip("Head-to-head (row's record vs. column)", 'h2h')}</h2>${fseg(L, 'h2h', A.h2h.owners)}</div>
+    <div id="fb-h2h">${SECT.h2h(L)}</div><div class="note">Includes playoffs. Green = row owns the matchup.</div></section>`;
 
   if (A.draft) {
-    const li = (p, good) => `<li><span><b>${esc(p.player)}</b><br><span class="muted">${esc(p.owner)} · ${p.year} · Rd ${p.round}.${p.pick}</span></span><span class="${good ? 'pos' : 'neg'}" style="white-space:nowrap">${sgn(p.delta, 0)} pts</span></li>`;
-    h += `<section class="grid2"><div><h2>${tip('Draft steals (round 3+)', 'draft')}</h2><div class="scroll"><ol class="list">${A.draft.steals.map(p => li(p, true)).join('')}</ol></div></div>
-      <div><h2>${tip('Draft busts (rounds 1–2)', 'draft')}</h2><div class="scroll"><ol class="list">${A.draft.busts.map(p => li(p, false)).join('')}</ol></div></div></section>
-      <section><h2>${tip('Best drafters', 'draft')}</h2><div class="scroll"><ol class="list">${A.draft.by_owner.map((d, i) => `<li><span>${i + 1}. ${esc(d.owner)}</span><span class="${cls(d.avg)}">${sgn(d.avg)} pts/pick vs. round avg</span></li>`).join('')}</ol></div>
+    const owners = [...new Set(A.draft.steals.concat(A.draft.busts).map(p => p.owner).concat(A.draft.by_owner.map(d => d.owner)))];
+    h += `<section class="grid2"><div><div class="sthead"><h2>${tip('Draft steals (round 3+)', 'draft')}</h2>${fseg(L, 'steals', owners)}</div><div id="fb-steals">${SECT.steals(L)}</div></div>
+      <div><div class="sthead"><h2>${tip('Draft busts (rounds 1–2)', 'draft')}</h2>${fseg(L, 'busts', owners)}</div><div id="fb-busts">${SECT.busts(L)}</div></div></section>
+      <section><div class="sthead"><h2>${tip('Best drafters', 'draft')}</h2>${fseg(L, 'drafters', A.draft.by_owner.map(d => d.owner))}</div><div id="fb-drafters">${SECT.drafters(L)}</div>
       <div class="note">Points are what the player scored while on a roster in your league that season, compared with the average for picks in the same round.</div></section>`;
   }
   return h;
@@ -380,7 +364,7 @@ const GLOSS = {
   ppg: { t: 'Points per game', s: 'Average points scored per regular-season game, across every season played.' },
   h2h: { t: 'Head-to-head', s: `Each square is the row manager's record against the column manager, across every game they've ever played, playoffs included. Green means the row manager owns the matchup.` },
   records: { t: 'Records', s: `Single-game bests and worsts across every season, playoffs included. The lowest score ignores games where a team scored 0 (usually an empty or abandoned roster).` },
-  fallen: { t: 'Active vs. the Fallen', s: `Active managers own a team in the current season. The Fallen are managers who have left the league; their last season is shown next to their name.` },
+  fallen: { t: 'Active vs. the Fallen', s: `Active managers own a team in the current season. The Fallen are managers who have left the league; their last season is shown next to their name. Every all-time table and chart has its own Everyone / Active / The Fallen buttons.` },
   accounts: { t: 'How managers are tracked', s: `Managers are tracked by their ESPN account, not their team name, so renaming a team keeps all your history.`,
     l: [`If someone plays under several ESPN accounts with the same name, they're combined into one manager automatically. Different names (like a married or changed name) are combined when the commissioner links them.`,
         `If a team was handed to a new person, they show up as a new manager.`] },
@@ -441,18 +425,70 @@ document.addEventListener('click', e => {
   if (t && !canHover) { popFor === t ? hidePop(true) : showPop(t); return; }
   if (!e.target.closest('#pop') && !t) hidePop(true);
 });
-let mgrFilter = 'all';
+/* ---------------- ACTIVE / FALLEN FILTERS ---------------- */
+const FILT = {};   // section id -> 'all' | 'active' | 'fallen'
+const isActive = (L, name) => { const r = L.alltime.table.find(t => t.owner === name); return r ? r.active : true; };
+const keep = (L, id, name) => { const f = FILT[id] || 'all'; return f === 'all' || (f === 'active') === isActive(L, name); };
+function fseg(L, id, names) {
+  const nAct = names.filter(n => isActive(L, n)).length, nGone = names.length - nAct;
+  if (!nGone) return '';
+  const f = FILT[id] || 'all';
+  return `<div class="seg fseg" data-fid="${id}">` + [['all', `Everyone (${names.length})`], ['active', `Active (${nAct})`], ['fallen', `The Fallen (${nGone})`]]
+    .map(([k, l]) => `<button type="button" data-f="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('') + `</div>`;
+}
+const emptyMsg = '<p class="muted" style="padding:12px 14px;margin:0">No one in this group.</p>';
+const pickLi = (p, good) => `<li><span><b>${esc(p.player)}</b><br><span class="muted">${esc(p.owner)} · ${p.year} · Rd ${p.round}.${p.pick}</span></span><span class="${good ? 'pos' : 'neg'}" style="white-space:nowrap">${sgn(p.delta, 0)} pts</span></li>`;
+const SECT = {
+  h2h(L) {
+    const A = L.alltime, all = A.h2h.owners, idx = all.map((o, i) => i).filter(i => keep(L, 'h2h', all[i]));
+    if (!idx.length) return `<div class="scroll">${emptyMsg}</div>`;
+    let h = `<div class="scroll"><table class="h2h"><thead><tr><th></th>${idx.map(i => `<th>${esc(short(all[i]))}</th>`).join('')}</tr></thead><tbody>`;
+    idx.forEach(i => {
+      h += `<tr><td style="text-align:left"><b>${esc(all[i])}</b></td>` + idx.map(j => {
+        const c = A.h2h.m[i][j];
+        if (!c) return '<td class="self"></td>';
+        const [w, l] = c, n = w + l;
+        if (!n) return '<td class="muted">–</td>';
+        const p = w / n, a = Math.min(.75, Math.abs(p - .5) * 1.5 + .08);
+        const bg = p > .5 ? `rgba(76,212,55,${a})` : p < .5 ? `rgba(255,90,78,${a})` : 'transparent';
+        return `<td style="background:${bg}">${w}-${l}</td>`;
+      }).join('') + '</tr>';
+    });
+    return h + `</tbody></table></div>`;
+  },
+  steals(L) { const x = L.alltime.draft.steals.filter(p => keep(L, 'steals', p.owner)).slice(0, 6); return `<div class="scroll">${x.length ? `<ol class="list">${x.map(p => pickLi(p, true)).join('')}</ol>` : emptyMsg}</div>`; },
+  busts(L) { const x = L.alltime.draft.busts.filter(p => keep(L, 'busts', p.owner)).slice(0, 6); return `<div class="scroll">${x.length ? `<ol class="list">${x.map(p => pickLi(p, false)).join('')}</ol>` : emptyMsg}</div>`; },
+  drafters(L) {
+    const x = L.alltime.draft.by_owner.filter(d => keep(L, 'drafters', d.owner));
+    return `<div class="scroll">${x.length ? `<ol class="list">${x.map((d, i) => `<li><span>${i + 1}. ${esc(d.owner)}</span><span class="${cls(d.avg)}">${sgn(d.avg)} pts/pick vs. round avg</span></li>`).join('')}</ol>` : emptyMsg}</div>`;
+  },
+};
 document.addEventListener('click', e => {
-  const b = e.target.closest('#mgrf button'); if (!b) return;
-  mgrFilter = b.dataset.f;
-  document.querySelectorAll('#mgrf button').forEach(x => x.classList.toggle('on', x === b));
-  document.querySelectorAll('#atst tbody tr').forEach(r => {
-    const a = r.dataset.active === '1';
-    r.classList.toggle('hidden', (mgrFilter === 'active' && !a) || (mgrFilter === 'fallen' && a));
-  });
+  const b = e.target.closest('.fseg button'); if (!b) return;
+  const seg = b.closest('.fseg'), id = seg.dataset.fid, L = DASH.leagues[cur];
+  FILT[id] = b.dataset.f;
+  seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  if (id === 'standings') document.querySelectorAll('#atst tbody tr').forEach(r => r.classList.toggle('hidden', !keep(L, 'standings', r.dataset.owner)));
+  else if (id === 'luck' || id === 'bench') drawAllTimeChart(L, id);
+  else { const el = document.getElementById('fb-' + id); if (el) el.innerHTML = SECT[id](L); }
 });
 
 /* ---------------- CHARTS ---------------- */
+function drawAllTimeChart(L, id) {
+  const el = document.getElementById(id); if (!el || typeof Chart === 'undefined') return;
+  const old = Chart.getChart(el); if (old) { old.destroy(); charts = charts.filter(c => c !== old); }
+  let labels, data, colors, unit;
+  if (id === 'luck') {
+    const t = L.alltime.table.filter(x => keep(L, 'luck', x.owner)).sort((a, b) => b.luck - a.luck);
+    labels = t.map(x => x.owner); data = t.map(x => x.luck); colors = t.map(x => x.luck >= 0 ? C.accent : C.warn); unit = ' wins';
+  } else {
+    const b = L.alltime.bench.by_owner.filter(x => keep(L, 'bench', x.owner));
+    labels = b.map(x => x.owner); data = b.map(x => x.per_week); colors = C.warn; unit = ' pts/wk';
+  }
+  charts.push(new Chart(el, { type: 'bar', data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 4 }] },
+    options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${sgn(c.raw)}${unit}` } } },
+      scales: { y: { grid: { display: false } } } } }));
+}
 function drawCharts(L) {
   if (typeof Chart === 'undefined') {
     document.querySelectorAll('.chartbox').forEach(b => b.innerHTML = '<p class="muted">Charts need an internet connection to load.</p>');
@@ -466,12 +502,8 @@ function drawCharts(L) {
         scales: { y: { grid: { display: false } } } } }));
   };
   if (tab === 'all') {
-    const t = [...L.alltime.table].sort((a, b) => b.luck - a.luck);
-    hbar('luck', t.map(x => x.owner), t.map(x => x.luck), t.map(x => x.luck >= 0 ? C.accent : C.warn), ' wins');
-    if (L.alltime.bench) {
-      const b = L.alltime.bench.by_owner;
-      hbar('bench', b.map(x => x.owner), b.map(x => x.per_week), C.warn, ' pts/wk');
-    }
+    drawAllTimeChart(L, 'luck');
+    if (L.alltime.bench) drawAllTimeChart(L, 'bench');
   } else if (L.current) {
     const W = L.current.weekly, cols = palette(W.series.length);
     const el = document.getElementById('weekly');

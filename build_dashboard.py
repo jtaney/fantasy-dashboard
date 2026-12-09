@@ -408,8 +408,8 @@ def compute(lg):
         dg = defaultdict(list)
         for p in picks:
             dg[p["owner"]].append(p["delta"])
-        draft = dict(steals=sorted([p for p in picks if p["round"] >= 3], key=lambda p: -p["delta"])[:6],
-                     busts=sorted([p for p in picks if p["round"] <= 2], key=lambda p: p["delta"])[:6],
+        draft = dict(steals=sorted([p for p in picks if p["round"] >= 3], key=lambda p: -p["delta"])[:200],
+                     busts=sorted([p for p in picks if p["round"] <= 2], key=lambda p: p["delta"]),
                      by_owner=sorted([dict(owner=k, avg=round(statistics.mean(v), 1)) for k, v in dg.items()],
                                      key=lambda r: -r["avg"]))
 
