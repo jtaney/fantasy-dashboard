@@ -132,7 +132,8 @@ def fetch_season(league_id, year, s2, swid, season_year):
     upto = None if season_complete else max(0, (getattr(lg, "nfl_week", 0) or 0) - 1)
     games = {}
     picks_raw = getattr(lg, "draft", None) or []
-    ids = [pk.playerId for pk in picks_raw]
+    # Before 2019 ESPN's weekly logs are unreliable (e.g. 2018 shows Le'Veon Bell playing 16 games in a year he sat out).
+    ids = [pk.playerId for pk in picks_raw] if year >= 2019 else []
     for i in range(0, len(ids), 50):
         try:
             got = lg.player_info(playerId=ids[i:i + 50])
