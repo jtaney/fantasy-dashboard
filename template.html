@@ -660,7 +660,7 @@ function awardsTab(L) {
   const inProg = AWY !== 'all' && !A.seasons[AWY].complete;
   let h = `<section><div class="sthead"><h2>🏆 The Awards</h2>
     <label class="msel">Season <select id="awdyear"><option value="all"${AWY === 'all' ? ' selected' : ''}>All-time</option>${yrs.map(y => `<option value="${y}"${AWY === y ? ' selected' : ''}>${y}${A.seasons[y].complete ? '' : ' (so far)'}</option>`).join('')}</select></label></div>
-    <div class="note" style="margin:-2px 0 4px">${AWY === 'all' ? 'Career honors, past and present members. Some awards need a few seasons of history to qualify.' : `The ${AWY} season${inProg ? ' so far, so these can still change' : ''}.`} Acceptance speeches limited to 30 seconds.</div></section><section><div class="awards">`;
+    <div class="note" style="margin:-2px 0 4px">${AWY === 'all' ? 'Career honors for current league members. Some awards need a few seasons of history to qualify; pick a season to see everyone who played that year.' : `The ${AWY} season${inProg ? ' so far, so these can still change' : ''}.`} Acceptance speeches limited to 30 seconds.</div></section><section><div class="awards">`;
   list.forEach(a => {
     const m = AWARD[a.key]; if (!m) return;
     const q = m.q[hashStr(a.key + AWY) % m.q.length].replaceAll('{w}', a.winner).replaceAll('{v}', a.value).replaceAll('{d}', (a.detail || '').split(' · ')[0]);
