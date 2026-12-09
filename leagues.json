@@ -1,0 +1,6 @@
+{
+  "leagues": [
+    {"key": "commish", "name": "The Commish and Friends", "league_id": 1312558, "first_year": 2016, "same_person": [["Evan Fox", "Evan Dash"]]},
+    {"key": "town", "name": "The Town", "league_id": 910654570, "first_year": 2023}
+  ]
+}

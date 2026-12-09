@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>League Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{--bg:#06200c;--panel:#111;--line:#2b2b2b;--text:#f2f2f2;--muted:#9aa39b;--accent:#4cd437;--warn:#ff5a4e;--gold:#ffd23f;--green:#1f8f2b;--green2:#0c5416;--cond:"HelveticaNeue-CondensedBold","Helvetica Neue Condensed Bold","Arial Narrow Bold","Arial Narrow","Roboto Condensed",Impact,sans-serif}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  header{position:sticky;top:0;z-index:5;background:rgba(14,17,22,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 16px 10px}
+  .wrap{max-width:1100px;margin:0 auto}
+  h1{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
+  h1 small{color:var(--muted);font-weight:400;font-size:13px;margin-left:6px}
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font:inherit;font-size:14px;cursor:pointer}
+  .seg button.on{background:var(--accent);border-color:var(--accent);color:#06281a;font-weight:600}
+  .tabs{margin-top:8px}
+  .tabs button{border-radius:8px;padding:5px 12px;font-size:13px}
+  .tabs button.on{background:var(--text);border-color:var(--text);color:var(--bg)}
+  main{padding:16px}
+  section{margin:0 0 26px}
+  h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .big{font-size:20px;font-weight:700;margin:2px 0}
+  .sub{font-size:13px;color:var(--muted)}
+  .sthead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  .sthead h2{margin:0}
+  .sthead .seg button{padding:4px 12px;font-size:13px}
+  .gone{font-size:12px;white-space:nowrap}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px}
+  .chip b{color:var(--gold);margin-right:4px}
+  .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  th,td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;user-select:none}
+  th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--panel)}
+  tr:last-child td{border-bottom:0}
+  .pos{color:var(--accent)}.neg{color:var(--warn)}.muted{color:var(--muted)}
+  .bar{display:inline-block;height:8px;border-radius:4px;background:var(--accent);vertical-align:middle;margin-right:6px}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+  .chartbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;height:340px}
+  .h2h td,.h2h th{text-align:center;font-size:12px;padding:6px 7px}
+  .h2h th{cursor:default}
+  .h2h td.self{background:#000}
+  ol.list{margin:0;padding:0;list-style:none}
+  ol.list li{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
+  ol.list li:last-child{border-bottom:0}
+  .note{font-size:12px;color:var(--muted);margin-top:6px}
+  .banner{background:#2a2410;border:1px solid #5a4a12;color:var(--gold);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:16px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+  .top h1{margin:0;font-size:19px;line-height:1.2}
+  .top .gen{color:var(--muted);font-size:12px}
+  .switch{position:relative;flex:none}
+  .switch>button{background:var(--accent);color:#06281a;border:0;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .menu{position:absolute;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line);border-radius:12px;min-width:220px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none}
+  .menu.open{display:block}
+  .menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);font:inherit;padding:10px 12px;border-radius:8px;cursor:pointer}
+  .menu button.on{color:var(--accent);font-weight:600}
+  .menu button:hover{background:var(--line)}
+  #lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);z-index:20}
+  #lock form{width:100%;max-width:340px;text-align:center}
+  #lock .icon{font-size:40px}
+  #lock h2{color:var(--text);text-transform:none;letter-spacing:0;font-size:22px;margin:10px 0 4px}
+  #lock input{width:100%;margin:18px 0 10px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:16px}
+  #lock button{width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#06281a;font:inherit;font-weight:700;font-size:16px;cursor:pointer}
+  #lock .err{color:var(--warn);font-size:13px;min-height:18px;margin-top:10px}
+  .hidden{display:none!important}
+  .tip{border-bottom:1px dotted currentColor;cursor:help;outline:none}
+  .tip:focus-visible{box-shadow:0 0 0 2px var(--accent);border-radius:2px}
+  #pop{position:fixed;z-index:30;max-width:300px;background:linear-gradient(#232323,#0d0d0d);border:1px solid #3d3d3d;border-radius:10px;padding:10px 12px;
+       font-size:13px;line-height:1.45;color:var(--text);box-shadow:0 10px 30px rgba(0,0,0,.55);text-transform:none;letter-spacing:0;font-weight:400;text-align:left;white-space:normal}
+  #pop b{display:block;margin-bottom:3px;font-size:13px}
+  #pop a{display:inline-block;margin-top:6px;color:var(--accent);text-decoration:none;font-weight:600;cursor:pointer}
+  .faq{display:grid;gap:10px}
+  .faq .q{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;scroll-margin-top:120px}
+  .faq .q.flash{border-color:var(--accent)}
+  .faq h3{margin:0 0 6px;font-size:16px}
+  .faq p{margin:0 0 8px;color:#d6dcd6}
+  .faq p:last-child{margin-bottom:0}
+  .faq .ex{background:#050505;border-left:3px solid var(--accent);border-radius:6px;padding:8px 10px;font-size:14px;color:#d6dcd6}
+  .faqnav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+  .faqnav a{font-size:13px;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .faqnav a:hover{color:var(--text)}
+  footer{color:var(--muted);font-size:12px;text-align:center;padding:10px 16px 30px}
+  /* ===== Throwback theme: field-green backdrop, black glossy panels, green header band ===== */
+  body{background:radial-gradient(ellipse at 50% -10%,#2f9a3a 0%,#14601f 28%,#093a12 60%,#041a08 100%) fixed;background-color:var(--bg)}
+  header{background:linear-gradient(#36b33f 0%,#1f8f2b 48%,#167a22 52%,#0e5c18 100%);border-bottom:0;backdrop-filter:none;padding:12px 16px 0;
+         box-shadow:0 2px 0 #000,0 6px 18px rgba(0,0,0,.55)}
+  .top h1,#lname{font-family:var(--cond);font-stretch:condensed;font-style:italic;font-weight:800;text-transform:uppercase;font-size:28px;letter-spacing:.01em;
+         color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.45),0 0 12px rgba(0,0,0,.25);line-height:1}
+  .top .gen{color:#e2f7df;font-size:12px;font-weight:600;margin-top:3px;text-shadow:0 1px 0 rgba(0,0,0,.4)}
+  .top .gen::before{content:"Fantasy Dashboard · ";font-weight:700}
+  .switch>button{background:linear-gradient(#3a3a3a,#0c0c0c);color:#fff;border:1px solid #000;border-radius:5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.5);
+         font-family:var(--cond);font-stretch:condensed;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+  .tabs{margin:10px 0 0;padding:6px 0;gap:4px;background:#070707;box-shadow:0 0 0 100vmax #070707;clip-path:inset(0 -100vmax);border-top:1px solid #000}
+  .tabs button{background:linear-gradient(#3b3b3b,#151515);color:#e6e6e6;border:1px solid #000;border-radius:4px;box-shadow:inset 0 1px 0 rgba(255,255,255,.15);
+         font-family:var(--cond);font-stretch:condensed;font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:14px;padding:5px 14px}
+  .tabs button.on{background:linear-gradient(#5be04a,#2ea227 55%,#1d7f1c);color:#fff;border-color:#0b3d0e;text-shadow:0 1px 0 rgba(0,0,0,.45)}
+  .seg button{background:linear-gradient(#3b3b3b,#151515);color:#e6e6e6;border:1px solid #000;box-shadow:inset 0 1px 0 rgba(255,255,255,.15)}
+  .seg button.on{background:linear-gradient(#5be04a,#2ea227 55%,#1d7f1c);border-color:#0b3d0e;color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.45)}
+  h2{font-family:var(--cond);font-stretch:condensed;font-style:italic;font-weight:800;font-size:19px;letter-spacing:.02em;color:#fff;
+     text-shadow:0 2px 0 rgba(0,0,0,.5);padding-left:10px;border-left:4px solid var(--accent)}
+  .card,.scroll,.chartbox,.faq .q,.menu{background:linear-gradient(#1b1b1b,#070707);border:1px solid #000;border-radius:7px;
+     box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(255,255,255,.04),0 4px 14px rgba(0,0,0,.45)}
+  .lbl{color:#9fe58f;font-family:var(--cond);font-stretch:condensed;font-weight:700;font-size:13px;letter-spacing:.05em}
+  .big{font-family:var(--cond);font-stretch:condensed;font-weight:800;font-size:24px;text-transform:uppercase;letter-spacing:.01em}
+  th{background:linear-gradient(#2c2c2c,#121212);color:#cfd6cf;font-family:var(--cond);font-stretch:condensed;font-weight:700;font-size:13px;border-bottom:1px solid #000}
+  th:first-child{background:linear-gradient(#2c2c2c,#121212)}
+  td{border-bottom:1px solid #1f1f1f}
+  tbody tr:nth-child(odd) td{background:#0c0c0c}
+  tbody tr:nth-child(even) td{background:#141414}
+  tbody tr:hover td{background:#1c2a1c}
+  .h2h td{background-clip:padding-box}
+  .chip{background:linear-gradient(#262626,#0b0b0b);border:1px solid #000;box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+  .chip b{font-family:var(--cond);font-stretch:condensed;font-style:italic}
+  ol.list li{border-bottom:1px solid #1f1f1f}
+  ol.list li:nth-child(even){background:rgba(255,255,255,.025)}
+  .note,.muted{color:#a9b4a9}
+  .note{text-shadow:0 1px 0 rgba(0,0,0,.5)}
+  .faq h3{font-family:var(--cond);font-stretch:condensed;font-style:italic;font-weight:800;text-transform:uppercase;font-size:19px;color:#fff}
+  .faqnav a{background:linear-gradient(#2b2b2b,#0e0e0e);border:1px solid #000;color:#ddd;border-radius:4px}
+  .faqnav a:hover{color:#fff;background:linear-gradient(#3a3a3a,#161616)}
+  .banner{background:linear-gradient(#3a3000,#1d1800);border-color:#000}
+  .bar{border-radius:2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+  #lock{background:radial-gradient(ellipse at 50% 0%,#2f9a3a 0%,#14601f 35%,#062a0c 100%)}
+  #lock form{background:linear-gradient(#1b1b1b,#070707);border:1px solid #000;border-radius:10px;padding:28px 24px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+  #lock h2{border:0;padding:0;font-size:28px}
+  #lock button{background:linear-gradient(#5be04a,#2ea227 55%,#1d7f1c);color:#fff;border:1px solid #0b3d0e;border-radius:6px;text-shadow:0 1px 0 rgba(0,0,0,.45);
+     font-family:var(--cond);font-stretch:condensed;font-style:italic;text-transform:uppercase;letter-spacing:.04em;font-size:18px}
+  #lock input{background:#050505;border-color:#333}
+  footer{color:#bcd9b8;text-shadow:0 1px 0 rgba(0,0,0,.6)}
+  .tip{border-bottom-color:rgba(255,255,255,.45)}
+  #pop b{font-family:var(--cond);font-stretch:condensed;font-style:italic;text-transform:uppercase;font-size:15px;color:#9fe58f}
+  @media (max-width:520px){
+    header{padding-top:9px}
+    .top h1,#lname{font-size:21px}
+    .top .gen{font-size:11px}
+    .switch>button{padding:6px 10px;font-size:12px}
+    .tabs{margin-top:7px;padding:5px 0}
+    .tabs button{font-size:13px;padding:4px 11px}
+    h2{font-size:17px}
+  }
+</style>
+</head>
+<body>
+<div id="lock" class="hidden"><form id="lockform">
+  <div class="icon">🔒</div>
+  <h2>League Dashboard</h2>
+  <div class="muted">Enter the league password</div>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="Password" autofocus>
+  <button type="submit" id="unlockbtn">Unlock</button>
+  <div class="err" id="pwerr"></div>
+</form></div>
+<header id="hdr"><div class="wrap">
+  <div class="top">
+    <div><h1 id="lname"></h1><div class="gen" id="gen"></div></div>
+    <div class="switch" id="switch"><button id="swbtn" type="button">⇄ Switch league</button><div class="menu" id="menu"></div></div>
+  </div>
+  <div class="seg tabs" id="tabs">
+    <button data-t="season">This season</button>
+    <button data-t="all">All-time</button>
+    <button data-t="faq">FAQ</button>
+  </div>
+</div></header>
+<main class="wrap" id="main"></main>
+<footer>Underlined stat names explain themselves: hover or tap them. The FAQ tab has the full details.</footer>
+<div id="pop" class="hidden" role="tooltip"></div>
+
+<script>
+const RAW = {"enc":{"iter":310000,"salt":"DLAHj0cCn3aSrqWhWLtmgQ==","iv":"zVx8IAPUzQA704XQ","ct":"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"}};
+let DASH = RAW.enc ? null : RAW;
+let cur = 0, tab = 'season', charts = [];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = (n, d = 1) => n == null ? '–' : Number(n).toFixed(d);
+const sgn = (n, d = 1) => n == null ? '–' : (n > 0 ? '+' : '') + Number(n).toFixed(d);
+const cls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+const pct = n => (n * 100).toFixed(n > 0 && n < 0.01 ? 1 : 0) + '%';
+const tip = (label, k) => GLOSS[k] ? `<span class="tip" tabindex="0" data-tip="${k}">${label}</span>` : label;
+const card = (l, b, s, k) => `<div class="card"><div class="lbl">${tip(esc(l), k)}</div><div class="big">${esc(b)}</div><div class="sub">${esc(s)}</div></div>`;
+const wk = (y, w) => `${y} · wk ${w}`;
+const C = { grid: '#2b2b2b', text: '#b8c0b9', accent: '#4cd437', warn: '#ff5a4e' };
+const palette = n => Array.from({length: n}, (_, i) => `hsl(${Math.round(i * 360 / n)} 70% 62%)`);
+
+const store = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } },
+               set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
+
+async function decrypt(pw) {
+  const e = RAW.enc, b = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b(e.salt), iterations: e.iter, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(e.iv) }, key, b(e.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+async function boot() {
+  if (DASH) return init();
+  $('#hdr').classList.add('hidden'); $('#lock').classList.remove('hidden');
+  if (!window.crypto?.subtle) { $('#pwerr').textContent = 'This browser can’t unlock the page here. Open it in Safari or Chrome.'; return; }
+  const tryPw = async (pw, quiet) => {
+    try { DASH = await decrypt(pw); } catch { if (!quiet) { $('#pwerr').textContent = 'Wrong password'; $('#pw').select(); } return; }
+    store.set('dashpw', pw);
+    $('#lock').classList.add('hidden'); $('#hdr').classList.remove('hidden'); init();
+  };
+  $('#lockform').onsubmit = async ev => {
+    ev.preventDefault(); $('#pwerr').textContent = ''; $('#unlockbtn').textContent = 'Unlocking…';
+    await tryPw($('#pw').value); $('#unlockbtn').textContent = 'Unlock';
+  };
+  const saved = store.get('dashpw'); if (saved) tryPw(saved, true);
+}
+
+function init() {
+  $('#gen').textContent = 'Updated ' + DASH.generated;
+  const menu = $('#menu');
+  if (DASH.leagues.length < 2) $('#switch').classList.add('hidden');
+  $('#swbtn').onclick = e => {
+    e.stopPropagation();
+    if (DASH.leagues.length === 2) { cur = 1 - cur; render(); return; }   // two leagues: just flip
+    menu.classList.toggle('open');
+  };
+  menu.onclick = e => { const b = e.target.closest('button'); if (b) { cur = +b.dataset.i; menu.classList.remove('open'); render(); } };
+  document.addEventListener('click', () => menu.classList.remove('open'));
+  $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; render(); } };
+  if (!DASH.leagues[0]?.current) tab = 'all';
+  render();
+}
+
+function render() {
+  $('#lname').textContent = DASH.leagues[cur].name;
+  $('#menu').innerHTML = DASH.leagues.map((l, i) => `<button data-i="${i}" class="${i === cur ? 'on' : ''}">${esc(l.name)}</button>`).join('');
+  window.scrollTo(0, 0);
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  charts.forEach(c => c.destroy()); charts = [];
+  const L = DASH.leagues[cur];
+  const banner = DASH.sample ? '<div class="banner">Sample data. Run build_dashboard.py without --sample to load your real leagues.</div>' : '';
+  $('#main').innerHTML = banner + (tab === 'all' ? allTime(L) : tab === 'faq' ? faq(L) : season(L));
+  drawCharts(L);
+  document.querySelectorAll('table.sortable').forEach(makeSortable);
+}
+
+/* ---------------- THIS SEASON ---------------- */
+function season(L) {
+  const S = L.current;
+  if (!S) return `<p class="muted">No season in progress. The All-time tab has the history.</p>`;
+  const rows = S.standings;
+  const top = [...rows].sort((a, b) => b.pf - a.pf)[0];
+  const lucky = [...rows].sort((a, b) => b.luck - a.luck);
+  const high = [...rows].sort((a, b) => b.high - a.high)[0];
+  const benchArr = Object.entries(S.bench || {}).sort((a, b) => b[1] - a[1]);
+  let h = `<section><h2>${S.year} · through week ${S.weeks_done}${S.remaining_weeks > 0 ? ` · ${S.remaining_weeks} reg-season week${S.remaining_weeks > 1 ? 's' : ''} left` : ''}</h2><div class="cards">`;
+  h += card('Power #1', rows[0].owner, `${rows[0].team} · ${rows[0].w}-${rows[0].l} · ${pct(rows[0].allplay)} all-play`, 'power');
+  h += card('Points leader', fmt(top.pf, 1), `${top.owner} · ${fmt(top.pf / Math.max(1, S.weeks_done), 1)}/wk`);
+  h += card('Luckiest', lucky[0].owner, `${sgn(lucky[0].luck)} wins over all-play`, 'luck');
+  h += card('Unluckiest', lucky.at(-1).owner, `${sgn(lucky.at(-1).luck)} wins vs. all-play`, 'luck');
+  h += card('Top single week', fmt(high.high, 2), high.owner);
+  if (benchArr.length) h += card('Most points left on bench', fmt(benchArr[0][1], 1), benchArr[0][0], 'bench');
+  h += `</div></section>`;
+
+  h += `<section><h2>${tip('Power rankings', 'power')} &amp; ${tip('playoff odds', 'odds')}</h2><div class="scroll"><table class="sortable"><thead><tr>
+    <th>Manager</th><th>Record</th><th>${tip('PF', 'pfpa')}</th><th>${tip('PA', 'pfpa')}</th><th>${tip('All-play', 'allplay')}</th><th>${tip('Luck', 'luck')}</th><th>${tip(`Playoff odds (top ${S.playoff_teams})`, 'odds')}</th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    h += `<tr><td><b>${i + 1}.</b> ${esc(r.owner)} <span class="muted">${esc(r.team)}</span></td>
+      <td data-v="${r.w + r.t / 2}">${r.w}-${r.l}${r.t ? '-' + r.t : ''}</td><td>${fmt(r.pf)}</td><td>${fmt(r.pa)}</td>
+      <td data-v="${r.allplay}">${pct(r.allplay)}</td><td class="${cls(r.luck)}" data-v="${r.luck}">${sgn(r.luck)}</td>
+      <td data-v="${r.odds}" style="text-align:left"><span class="bar" style="width:${Math.max(2, r.odds * 90)}px;background:${r.odds >= .5 ? C.accent : C.warn}"></span>${pct(r.odds)}</td></tr>`;
+  });
+  h += `</tbody></table></div><div class="note">Power = 65% all-play win rate + 35% actual win rate. Odds simulate the remaining regular season 5,000 times from each team's scoring average and spread.</div></section>`;
+  h += `<section><h2>Weekly scores</h2><div class="chartbox" style="height:380px"><canvas id="weekly"></canvas></div><div class="note">Tap names in the legend to hide or show teams.</div></section>`;
+  return h;
+}
+
+/* ---------------- ALL-TIME ---------------- */
+function allTime(L) {
+  const A = L.alltime, r = A.records;
+  let h = `<section><h2>Champions · ${L.years[0]}–${L.years.at(-1)}</h2><div class="chips">${
+    A.champions.map(c => `<span class="chip"><b>${c.year}</b>${esc(c.owner)} <span class="muted">${esc(c.team)}</span></span>`).join('') || '<span class="muted">No completed seasons yet</span>'}</div></section>`;
+
+  const byLuck = [...A.table].sort((a, b) => b.luck - a.luck);
+  const dyn = [...A.table].sort((a, b) => b.titles - a.titles || (a.avg_finish ?? 99) - (b.avg_finish ?? 99))[0];
+  const ls = A.luck_seasons;
+  h += `<section><h2>${tip('Hall of fame &amp; shame', 'records')}</h2><div class="cards">`;
+  if (dyn?.titles) h += card('Dynasty', dyn.owner, `${dyn.titles} title${dyn.titles > 1 ? 's' : ''} · avg finish ${fmt(dyn.avg_finish)}`, 'dynasty');
+  h += card('Luckiest all-time', byLuck[0].owner, `${sgn(byLuck[0].luck)} wins over all-play`, 'luck');
+  h += card('Most robbed all-time', byLuck.at(-1).owner, `${sgn(byLuck.at(-1).luck)} wins vs. all-play`, 'luck');
+  if (ls.length) h += card('Luckiest season', `${ls[0].owner} ’${String(ls[0].year).slice(2)}`, `${ls[0].wins} wins on ${ls[0].exp} all-play`, 'luckseason');
+  if (ls.length) h += card('Unluckiest season', `${ls.at(-1).owner} ’${String(ls.at(-1).year).slice(2)}`, `${ls.at(-1).wins} wins on ${ls.at(-1).exp} all-play`, 'luckseason');
+  if (r.high) h += card('Highest score ever', fmt(r.high.score, 2), `${r.high.owner} vs ${r.high.opp} · ${wk(r.high.year, r.high.week)}`, 'records');
+  if (r.low) h += card('Lowest score ever', fmt(r.low.score, 2), `${r.low.owner} vs ${r.low.opp} · ${wk(r.low.year, r.low.week)}`, 'records');
+  if (r.blowout) h += card('Biggest blowout', '+' + fmt(r.blowout.margin, 2), `${r.blowout.winner} over ${r.blowout.loser} · ${wk(r.blowout.year, r.blowout.week)}`, 'records');
+  if (r.closest) h += card('Closest game', fmt(r.closest.margin, 2) + ' pts', `${r.closest.winner} over ${r.closest.loser} · ${wk(r.closest.year, r.closest.week)}${r.closest.playoff ? ' · playoffs' : ''}`, 'records');
+  if (A.bench?.worst.length) { const b = A.bench.worst[0]; h += card('Worst lineup ever', '−' + fmt(b.left, 1) + ' on bench', `${b.owner} · ${wk(b.year, b.week)} (scored ${fmt(b.actual)}, could have ${fmt(b.optimal)})`, 'bench'); }
+  h += `</div></section>`;
+
+  const nAct = A.table.filter(t => t.active).length, nGone = A.table.length - nAct;
+  h += `<section><div class="sthead"><h2>${tip('All-time standings', 'fallen')}</h2>${nGone ? `<div class="seg" id="mgrf">
+    <button type="button" data-f="all" class="${mgrFilter === 'all' ? 'on' : ''}">Everyone (${A.table.length})</button>
+    <button type="button" data-f="active" class="${mgrFilter === 'active' ? 'on' : ''}">Active (${nAct})</button>
+    <button type="button" data-f="fallen" class="${mgrFilter === 'fallen' ? 'on' : ''}">The Fallen (${nGone})</button></div>` : ''}</div>
+    <div class="scroll"><table class="sortable" id="atst"><thead><tr>
+    <th>${tip('Manager', 'accounts')}</th><th>Yrs</th><th>${tip('Record', 'winpct')}</th><th>${tip('Win %', 'winpct')}</th><th>${tip('Pts/gm', 'ppg')}</th><th>Titles</th><th>${tip('Playoffs', 'playoffs')}</th><th>${tip('Avg finish', 'avgfinish')}</th><th>${tip('Luck', 'luck')}</th></tr></thead><tbody>`;
+  A.table.forEach(t => {
+    const hide = (mgrFilter === 'active' && !t.active) || (mgrFilter === 'fallen' && t.active);
+    h += `<tr data-active="${t.active ? 1 : 0}"${hide ? ' class="hidden"' : ''}><td>${esc(t.owner)}${t.active ? '' : ` <span class="muted gone">last ’${String(t.last_year).slice(2)}</span>`}</td><td>${t.seasons}</td><td data-v="${t.w}">${t.w}-${t.l}${t.t ? '-' + t.t : ''}</td><td data-v="${t.pct}">${fmt(t.pct, 3).replace(/^0/, '')}</td>
+      <td>${fmt(t.ppg)}</td><td>${t.titles ? '🏆'.repeat(Math.min(t.titles, 5)) : '<span class="muted">0</span>'}</td><td>${t.playoffs}</td>
+      <td data-v="${t.avg_finish ?? 99}">${fmt(t.avg_finish)}</td><td class="${cls(t.luck)}" data-v="${t.luck}">${sgn(t.luck)}</td></tr>`;
+  });
+  h += `</tbody></table></div><div class="note">Regular-season record. Tap a column header to sort.</div></section>`;
+
+  h += `<section class="grid2"><div><h2>${tip('Luck (wins vs. all-play)', 'luck')}</h2><div class="chartbox"><canvas id="luck"></canvas></div></div>`;
+  if (A.bench) h += `<div><h2>${tip('Points left on bench / week', 'bench')}</h2><div class="chartbox"><canvas id="bench"></canvas></div></div>`;
+  h += `</section>`;
+
+  // head-to-head
+  const O = A.h2h.owners;
+  h += `<section><h2>${tip("Head-to-head (row's record vs. column)", 'h2h')}</h2><div class="scroll"><table class="h2h"><thead><tr><th></th>${O.map(o => `<th>${esc(short(o))}</th>`).join('')}</tr></thead><tbody>`;
+  A.h2h.m.forEach((row, i) => {
+    h += `<tr><td style="text-align:left"><b>${esc(O[i])}</b></td>` + row.map(c => {
+      if (!c) return '<td class="self"></td>';
+      const [w, l] = c, n = w + l;
+      if (!n) return '<td class="muted">–</td>';
+      const p = w / n, a = Math.min(.75, Math.abs(p - .5) * 1.5 + .08);
+      const bg = p > .5 ? `rgba(76,212,55,${a})` : p < .5 ? `rgba(255,90,78,${a})` : 'transparent';
+      return `<td style="background:${bg}">${w}-${l}</td>`;
+    }).join('') + '</tr>';
+  });
+  h += `</tbody></table></div><div class="note">Includes playoffs. Green = row owns the matchup.</div></section>`;
+
+  if (A.draft) {
+    const li = (p, good) => `<li><span><b>${esc(p.player)}</b><br><span class="muted">${esc(p.owner)} · ${p.year} · Rd ${p.round}.${p.pick}</span></span><span class="${good ? 'pos' : 'neg'}" style="white-space:nowrap">${sgn(p.delta, 0)} pts</span></li>`;
+    h += `<section class="grid2"><div><h2>${tip('Draft steals (round 3+)', 'draft')}</h2><div class="scroll"><ol class="list">${A.draft.steals.map(p => li(p, true)).join('')}</ol></div></div>
+      <div><h2>${tip('Draft busts (rounds 1–2)', 'draft')}</h2><div class="scroll"><ol class="list">${A.draft.busts.map(p => li(p, false)).join('')}</ol></div></div></section>
+      <section><h2>${tip('Best drafters', 'draft')}</h2><div class="scroll"><ol class="list">${A.draft.by_owner.map((d, i) => `<li><span>${i + 1}. ${esc(d.owner)}</span><span class="${cls(d.avg)}">${sgn(d.avg)} pts/pick vs. round avg</span></li>`).join('')}</ol></div>
+      <div class="note">Points are what the player scored while on a roster in your league that season, compared with the average for picks in the same round.</div></section>`;
+  }
+  return h;
+}
+const short = n => n.split(' ')[0].slice(0, 8);
+
+/* ---------------- GLOSSARY / FAQ ---------------- */
+const GLOSS = {
+  allplay: { t: 'All-play record', s: 'Your record if you played every team in the league every week, not just your one opponent. It shows how good your scoring really was, with the schedule taken out.',
+    l: [`Each week, your score is compared with every other team's score that week. Each team you outscored counts as a win, each team that outscored you as a loss.`,
+        `Over a season, the share of those games you'd have won is your all-play win %. On the This season tab it's shown as a percentage.`],
+    ex: `In a 12-team league you score the 4th-most points in week 1. You'd have beaten 8 of the other 11 teams, so that week counts as 8 ÷ 11 = 0.73 all-play wins, even if your actual opponent happened to be the one team that outscored everybody.` },
+  luck: { t: 'Luck', s: 'Actual wins minus all-play wins. Positive (green) means you won more games than your scoring deserved; negative (red) means the schedule robbed you.',
+    l: [`Your all-play win rate says how many games a team with your scores should win on average. Luck is the gap between that and the wins you actually got.`,
+        `It adds up week by week, so +2.0 means about two more wins than your points earned. All-time luck adds up every regular season you played.`],
+    ex: `You finish 9-5, but your all-play record says a team with your scores would average 6.5 wins. Your luck is 9 − 6.5 = +2.5: you kept facing opponents on their off weeks.` },
+  luckseason: { t: 'Luckiest / unluckiest season', s: 'The single season with the biggest gap between actual wins and all-play wins, in either direction.',
+    l: [`"8 wins on 4.3 all-play" means the team went 8 wins, but its scoring only deserved about 4.3. Regular season only.`] },
+  power: { t: 'Power rankings', s: '65% all-play win rate + 35% actual win rate. It ranks teams mostly on how well they score, with some credit for actual wins.',
+    l: [`Standings only count wins, so a high-scoring team with bad luck can sit near the bottom. Power rankings lean on all-play (65%) because scoring is the best sign of a strong team, but still give actual results some weight (35%).`],
+    ex: `A team that's 6-7 but has the 2nd-best all-play record will usually rank above a lucky 8-5 team that scores like a middle-of-the-pack team.` },
+  odds: { t: 'Playoff odds', s: `The rest of the regular season simulated 5,000 times. The odds are the share of those simulations where the team finishes in a playoff spot.`,
+    l: [`In each simulation, every remaining game is played out with a random score for each team, based on that team's average this season and how much its scores swing week to week.`,
+        `Teams are ranked by wins, then total points, and the top teams (as many as the league's playoff spots) get in. 100% means they made it every single time; 0% means never.`,
+        `It only knows about scores so far, not injuries, byes, trades or waiver pickups.`] },
+  pfpa: { t: 'PF / PA', s: 'Points For: total points your starters scored. Points Against: total points your opponents scored against you. Regular season only.',
+    l: [`A high PA with a poor record is a sign of bad luck: you kept facing teams on their best weeks.`] },
+  bench: { t: 'Points left on bench', s: `The gap between what your best possible lineup would have scored and what your actual starters scored, using players who were on your roster that week.`,
+    l: [`Each week, the program builds the best legal lineup from everyone on your roster: each starting spot gets the highest-scoring player still available who can play it. The difference from your real lineup is points left on the bench.`,
+        `It's hindsight: nobody can set a perfect lineup every week. It's a rough estimate, and ESPN only keeps the lineup data back to 2019.`],
+    ex: `You started a receiver who scored 4 while your benched receiver scored 22. That week you left 18 points on the bench.` },
+  draft: { t: 'Draft steals, busts and best drafters', s: `Each pick is compared with the average pick in the same round that year. Steals beat their round by the most; busts fell furthest short.`,
+    l: [`A player's points only count while he was on a roster in your league that season, starting or on the bench.`,
+        `Steals are from round 3 or later, where a big season is a real surprise. Busts are from rounds 1–2, where expectations were highest.`,
+        `Best drafters averages that difference over every pick a manager made. Completed seasons from 2019 on only, the years ESPN has the data for.`],
+    ex: `Round 10 picks averaged 40 points that year. Your 10th-rounder scored 225, so he goes down as +185 pts vs. his round.` },
+  dynasty: { t: 'Dynasty', s: 'The manager with the most championships. Ties are broken by the better average finish.' },
+  avgfinish: { t: 'Average finish', s: `Your average final place in the league, as ESPN records it after the playoffs. 1.0 would mean winning every season. Completed seasons only.` },
+  playoffs: { t: 'Playoffs', s: `How many completed seasons you finished in a playoff spot, based on ESPN's final standings and how many playoff spots the league had that year.` },
+  winpct: { t: 'Record and win %', s: `Regular-season games only. A game that ends in an exact tie on points counts as half a win.`,
+    l: [`ESPN sometimes uses a tiebreaker to award a tied game to one team. The dashboard counts it as a tie instead, so a record here can differ from ESPN's by one game.`] },
+  ppg: { t: 'Points per game', s: 'Average points scored per regular-season game, across every season played.' },
+  h2h: { t: 'Head-to-head', s: `Each square is the row manager's record against the column manager, across every game they've ever played, playoffs included. Green means the row manager owns the matchup.` },
+  records: { t: 'Records', s: `Single-game bests and worsts across every season, playoffs included. The lowest score ignores games where a team scored 0 (usually an empty or abandoned roster).` },
+  fallen: { t: 'Active vs. the Fallen', s: `Active managers own a team in the current season. The Fallen are managers who have left the league; their last season is shown next to their name.` },
+  accounts: { t: 'How managers are tracked', s: `Managers are tracked by their ESPN account, not their team name, so renaming a team keeps all your history.`,
+    l: [`If someone plays under several ESPN accounts with the same name, they're combined into one manager automatically. Different names (like a married or changed name) are combined when the commissioner links them.`,
+        `If a team was handed to a new person, they show up as a new manager.`] },
+};
+const FAQ_GROUPS = [
+  ['Luck & all-play', ['allplay', 'luck', 'luckseason', 'power']],
+  ['This season', ['odds', 'pfpa', 'bench']],
+  ['All-time', ['winpct', 'ppg', 'playoffs', 'avgfinish', 'dynasty', 'records', 'h2h', 'draft']],
+  ['Managers', ['fallen', 'accounts']],
+];
+function faq(L) {
+  let h = `<section><h2>FAQ: what the stats mean</h2><div class="faqnav">${FAQ_GROUPS.flatMap(g => g[1]).map(k => `<a href="#faq-${k}" data-go="${k}">${esc(GLOSS[k].t)}</a>`).join('')}</div></section>`;
+  FAQ_GROUPS.forEach(([title, keys]) => {
+    h += `<section><h2>${esc(title)}</h2><div class="faq">` + keys.map(k => {
+      const g = GLOSS[k];
+      return `<div class="q" id="faq-${k}"><h3>${esc(g.t)}</h3><p>${esc(g.s)}</p>${(g.l || []).map(x => `<p>${esc(x)}</p>`).join('')}${g.ex ? `<div class="ex"><b>Example:</b> ${esc(g.ex)}</div>` : ''}</div>`;
+    }).join('') + `</div></section>`;
+  });
+  return h;
+}
+function goFaq(k) {
+  hidePop(true); tab = 'faq'; render();
+  const el = document.getElementById('faq-' + k);
+  if (el) { setTimeout(() => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - $('#hdr').offsetHeight - 12), 0); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
+}
+let popFor = null, popTimer = null;
+const pop = () => document.getElementById('pop');
+function showPop(el) {
+  clearTimeout(popTimer);
+  const g = GLOSS[el.dataset.tip]; if (!g) return;
+  const p = pop(); popFor = el;
+  p.innerHTML = `<b>${esc(g.t)}</b>${esc(g.s)}${tab !== 'faq' ? `<br><a data-go="${el.dataset.tip}">More in the FAQ →</a>` : ''}`;
+  p.classList.remove('hidden');
+  const r = el.getBoundingClientRect(), pw = p.offsetWidth, ph = p.offsetHeight;
+  let x = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), innerWidth - pw - 8);
+  let y = r.bottom + 8; if (y + ph > innerHeight - 8) y = Math.max(8, r.top - ph - 8);
+  p.style.left = x + 'px'; p.style.top = y + 'px';
+}
+function hidePop(now) {
+  clearTimeout(popTimer);
+  const go = () => { pop().classList.add('hidden'); popFor = null; };
+  now ? go() : popTimer = setTimeout(go, 180);
+}
+const canHover = matchMedia('(hover: hover)').matches;
+document.addEventListener('mouseover', e => {
+  if (!canHover) return;
+  const t = e.target.closest('.tip'); if (t) return showPop(t);
+  if (e.target.closest('#pop')) return clearTimeout(popTimer);
+  if (popFor) hidePop();
+});
+document.addEventListener('focusin', e => { const t = e.target.closest('.tip'); if (t) showPop(t); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hidePop(true); });
+document.addEventListener('scroll', () => popFor && hidePop(true), { passive: true, capture: true });
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go) { e.preventDefault(); return goFaq(go.dataset.go); }
+  const t = e.target.closest('.tip');
+  if (t && !canHover) { popFor === t ? hidePop(true) : showPop(t); return; }
+  if (!e.target.closest('#pop') && !t) hidePop(true);
+});
+let mgrFilter = 'all';
+document.addEventListener('click', e => {
+  const b = e.target.closest('#mgrf button'); if (!b) return;
+  mgrFilter = b.dataset.f;
+  document.querySelectorAll('#mgrf button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('#atst tbody tr').forEach(r => {
+    const a = r.dataset.active === '1';
+    r.classList.toggle('hidden', (mgrFilter === 'active' && !a) || (mgrFilter === 'fallen' && a));
+  });
+});
+
+/* ---------------- CHARTS ---------------- */
+function drawCharts(L) {
+  if (typeof Chart === 'undefined') {
+    document.querySelectorAll('.chartbox').forEach(b => b.innerHTML = '<p class="muted">Charts need an internet connection to load.</p>');
+    return;
+  }
+  Chart.defaults.color = C.text; Chart.defaults.borderColor = C.grid; Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  const hbar = (id, labels, data, colors, unit) => {
+    const el = document.getElementById(id); if (!el) return;
+    charts.push(new Chart(el, { type: 'bar', data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 4 }] },
+      options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${sgn(c.raw)}${unit}` } } },
+        scales: { y: { grid: { display: false } } } } }));
+  };
+  if (tab === 'all') {
+    const t = [...L.alltime.table].sort((a, b) => b.luck - a.luck);
+    hbar('luck', t.map(x => x.owner), t.map(x => x.luck), t.map(x => x.luck >= 0 ? C.accent : C.warn), ' wins');
+    if (L.alltime.bench) {
+      const b = L.alltime.bench.by_owner;
+      hbar('bench', b.map(x => x.owner), b.map(x => x.per_week), C.warn, ' pts/wk');
+    }
+  } else if (L.current) {
+    const W = L.current.weekly, cols = palette(W.series.length);
+    const el = document.getElementById('weekly');
+    charts.push(new Chart(el, { type: 'line',
+      data: { labels: W.weeks.map(w => 'Wk ' + w), datasets: W.series.map((s, i) => ({ label: s.owner, data: s.scores, borderColor: cols[i], backgroundColor: cols[i], tension: .3, pointRadius: 2, borderWidth: 2 })) },
+      options: { maintainAspectRatio: false, interaction: { mode: 'nearest', intersect: false },
+        plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } } } } }));
+  }
+}
+
+function makeSortable(tbl) {
+  tbl.querySelectorAll('th').forEach((th, i) => th.onclick = () => {
+    const body = tbl.tBodies[0], rows = [...body.rows], dir = th.dataset.dir === 'desc' ? 1 : -1;
+    th.dataset.dir = dir === -1 ? 'desc' : 'asc';
+    const val = r => { const c = r.cells[i]; const v = c.dataset.v ?? c.textContent.replace(/[^\d.\-]/g, ''); return i === 0 ? c.textContent : parseFloat(v) || 0; };
+    rows.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir; });
+    rows.forEach(r => body.appendChild(r));
+  });
+}
+boot();
+</script>
+</body>
+</html>

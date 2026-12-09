@@ -1,0 +1,28 @@
+name: Refresh dashboard
+on:
+  schedule:
+    - cron: "0 12 * * 2"   # Tuesdays ~7am ET, after Monday Night Football
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install espn-api cryptography
+      - run: python build_dashboard.py
+        env:
+          ESPN_S2: ${{ secrets.ESPN_S2 }}
+          ESPN_SWID: ${{ secrets.ESPN_SWID }}
+          DASH_PASSWORD: ${{ secrets.DASH_PASSWORD }}
+          PASSWORD_COMMISH: ${{ secrets.PASSWORD_COMMISH }}
+          PASSWORD_TOWN: ${{ secrets.PASSWORD_TOWN }}
+      - run: |
+          git config user.name "dashboard-bot"
+          git config user.email "dashboard-bot@users.noreply.github.com"
+          git add docs
+          git diff --cached --quiet || git commit -m "Refresh dashboard"
+          git push

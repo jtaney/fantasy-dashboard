@@ -1,0 +1,6 @@
+{
+  "leagues": [
+    { "key": "main", "name": "Main League", "league_id": 123456, "first_year": 2016 },
+    { "key": "work", "name": "Work League", "league_id": 654321, "first_year": 2021 }
+  ]
+}
