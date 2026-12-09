@@ -184,6 +184,7 @@
     <button data-t="season">This season</button>
     <button data-t="all">All-time</button>
     <button data-t="inj">Injuries</button>
+    <button data-t="ind">Individual analytics</button>
     <button data-t="faq">FAQ</button>
   </div>
 </div></header>
@@ -259,7 +260,7 @@ function render() {
   charts.forEach(c => c.destroy()); charts = [];
   const L = DASH.leagues[cur];
   const banner = DASH.sample ? '<div class="banner">Sample data. Run build_dashboard.py without --sample to load your real leagues.</div>' : '';
-  $('#main').innerHTML = banner + (tab === 'all' ? allTime(L) : tab === 'faq' ? faq(L) : tab === 'inj' ? injuries(L) : season(L));
+  $('#main').innerHTML = banner + (tab === 'all' ? allTime(L) : tab === 'faq' ? faq(L) : tab === 'inj' ? injuries(L) : tab === 'ind' ? individual(L) : season(L));
   drawCharts(L);
   document.querySelectorAll('table.sortable').forEach(makeSortable);
 }
@@ -486,7 +487,7 @@ function redrawInj() {
   document.querySelectorAll('#injbody table.sortable').forEach(makeSortable);
 }
 document.addEventListener('click', e => {
-  const a = e.target.closest('.olink');
+  const a = e.target.closest('.olink[data-owner]');
   if (a) { INJ.owner = a.dataset.owner; const s = $('#injowner'); if (s) s.value = INJ.owner; redrawInj(); $('#injowner')?.scrollIntoView({ block: 'center' }); return; }
   const b = e.target.closest('.iseg button'); if (!b) return;
   const seg = b.closest('.iseg'); INJ[seg.dataset.k] = b.dataset.v;
@@ -494,6 +495,119 @@ document.addEventListener('click', e => {
   redrawInj();
 });
 document.addEventListener('change', e => { if (e.target.id === 'injowner') { INJ.owner = e.target.value; redrawInj(); } });
+
+/* ---------------- INDIVIDUAL ANALYTICS (active managers only) ---------------- */
+let IND = null;
+const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+const gameTxt = g => g ? `${fmt(g.score, 1)}–${fmt(g.opp_score, 1)} vs ${g.opp} · ${g.year} wk ${g.week}${g.playoff ? ' · playoffs' : ''}` : '–';
+function individual(L) {
+  const P = L.individuals || [];
+  if (!P.length) return `<p class="muted">No active managers found.</p>`;
+  if (!IND || !P.some(x => x.owner === IND)) IND = P[0].owner;
+  return `<section><div class="sthead"><h2>Individual analytics</h2>
+      <label class="msel">Manager <select id="indowner">${P.map(x => `<option value="${esc(x.owner)}"${x.owner === IND ? ' selected' : ''}>${esc(x.owner)}</option>`).join('')}</select></label></div>
+    <div class="note" style="margin:-2px 0 4px">Current league members only. "#1 of ${P.length}" ranks compare against the other active managers.</div></section>
+    <div id="indbody">${indBody(L)}</div>`;
+}
+function indBody(L) {
+  const P = L.individuals, M = P.find(x => x.owner === IND), A = L.alltime;
+  const act = A.table.filter(t => P.some(x => x.owner === t.owner)), me = A.table.find(t => t.owner === IND);
+  const rk = (key, hi = true) => { const s = [...act].sort((a, b) => hi ? b[key] - a[key] : (a[key] ?? 99) - (b[key] ?? 99)); return s.findIndex(t => t.owner === IND) + 1; };
+  const rkTxt = (key, hi) => `#${rk(key, hi)} of ${act.length}`;
+  const done = M.seasons.filter(s => s.complete), finals = done.filter(s => s.finish && s.finish <= 2);
+  const champs = done.filter(s => s.champ).map(s => s.year), poRate = done.length ? done.filter(s => s.playoffs).length / done.length : 0;
+  const poRk = [...act].sort((a, b) => b.playoffs / Math.max(1, b.seasons) - a.playoffs / Math.max(1, a.seasons)).findIndex(t => t.owner === IND) + 1;
+  let h = `<section><h2>Career</h2><div class="cards">`;
+  h += card('Seasons', String(M.seasons.length), `since ${M.seasons[0].year}${M.seasons.at(-1).complete ? '' : ` · ${M.seasons.at(-1).year} in progress`}`);
+  h += card('Record', `${me.w}-${me.l}${me.t ? '-' + me.t : ''}`, `${fmt(me.pct, 3).replace(/^0/, '')} win % · ${rkTxt('pct')}`, 'winpct');
+  h += card('Titles', champs.length ? '🏆'.repeat(Math.min(5, champs.length)) + (champs.length > 5 ? ` ×${champs.length}` : '') : '0', champs.length ? `${champs.join(', ')} · ${finals.length} finals` : `${finals.length} finals appearance${finals.length === 1 ? '' : 's'}`);
+  h += card('Playoffs', `${done.filter(s => s.playoffs).length} of ${done.length}`, `${pct(poRate)} of seasons · #${poRk} of ${act.length}`, 'playoffs');
+  h += card('Avg finish', fmt(me.avg_finish), rkTxt('avg_finish', false), 'avgfinish');
+  h += card('All-play', `${fmt(me.ap_pct, 3).replace(/^0/, '')}`, `${me.ap_w}-${me.ap_l}${me.ap_t ? '-' + me.ap_t : ''} · ${rkTxt('ap_pct')}`, 'allplay');
+  h += card('Luck', sgn(me.luck), `wins vs. all-play · ${rkTxt('luck')} luckiest`, 'luck');
+  h += card('Points per game', fmt(me.ppg), rkTxt('ppg'), 'ppg');
+  h += `</div></section>`;
+
+  h += `<section><h2>Season by season</h2><div class="chartbox" style="height:260px"><canvas id="indchart"></canvas></div>
+    <div class="note">Lower is better: 1 = champion / most points. Gold dots = titles.</div>
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Season</th><th style="text-align:left">Team</th><th>Record</th><th>${tip('PF', 'pfpa')}</th><th>${tip('PA', 'pfpa')}</th><th>${tip('All-play %', 'allplay')}</th><th>${tip('Luck', 'luck')}</th><th>Finish</th></tr></thead><tbody>`;
+  [...M.seasons].reverse().forEach(s => {
+    const fin = !s.complete ? '<span class="muted">in progress</span>' : s.champ ? '🏆 1st' : s.finish ? `${ord(s.finish)}${s.playoffs ? ' <span class="muted">playoffs</span>' : ''}` : '–';
+    h += `<tr><td>${s.year}</td><td style="text-align:left">${esc(s.team)}</td><td>${s.w}-${s.l}${s.t ? '-' + s.t : ''}</td><td>${fmt(s.pf)} <span class="muted">(${ord(s.pf_rank)})</span></td><td>${fmt(s.pa)}</td>
+      <td>${s.ap == null ? '–' : fmt(s.ap, 3).replace(/^0/, '')}</td><td class="${cls(s.luck)}">${sgn(s.luck)}</td><td>${fin}</td></tr>`;
+  });
+  h += `</tbody></table></div><div class="note">Regular season. PF rank in brackets = where their points scored ranked in the league that year.</div></section>`;
+
+  h += `<section><h2>Game records</h2><div class="cards">`;
+  h += card('Highest score', M.high ? fmt(M.high.score, 2) : '–', gameTxt(M.high), 'records');
+  h += card('Lowest score', M.low ? fmt(M.low.score, 2) : '–', gameTxt(M.low), 'records');
+  h += card('Biggest win', M.big_win ? '+' + fmt(M.big_win.score - M.big_win.opp_score, 2) : '–', gameTxt(M.big_win), 'records');
+  h += card('Worst loss', M.worst_loss ? '−' + fmt(M.worst_loss.opp_score - M.worst_loss.score, 2) : '–', gameTxt(M.worst_loss), 'records');
+  h += card('Longest win streak', M.win_streak ? `${M.win_streak.n} games` : '–', M.win_streak ? `${M.win_streak.frm} → ${M.win_streak.to}` : 'regular season');
+  h += card('Longest losing streak', M.lose_streak ? `${M.lose_streak.n} games` : '–', M.lose_streak ? `${M.lose_streak.frm} → ${M.lose_streak.to}` : 'regular season');
+  h += card('Playoff record', `${M.playoff[0]}-${M.playoff[1]}`, 'games against other playoff teams', 'playoffs');
+  h += card('Close games', `${M.close[0]}-${M.close[1]}`, 'regular-season games decided by under 5 points');
+  h += `</div></section>`;
+
+  // rivalries from the head-to-head grid (playoffs included)
+  const O = A.h2h.owners, i = O.indexOf(IND);
+  const riv = O.map((o, j) => ({ o, c: A.h2h.m[i]?.[j] })).filter(r => r.c && r.o !== IND && P.some(x => x.owner === r.o))
+    .map(r => ({ o: r.o, w: r.c[0], l: r.c[1], n: r.c[0] + r.c[1], p: r.c[0] / Math.max(1, r.c[0] + r.c[1]) })).filter(r => r.n);
+  const enough = riv.filter(r => r.n >= 5), fav = [...enough].sort((a, b) => b.p - a.p || b.n - a.n)[0], nem = [...enough].sort((a, b) => a.p - b.p || b.n - a.n)[0];
+  h += `<section><h2>${tip('Rivalries', 'h2h')}</h2><div class="cards">`;
+  if (fav) h += card('Favorite opponent', fav.o, `${fav.w}-${fav.l} (${pct(fav.p)})`);
+  if (nem) h += card('Nemesis', nem.o, `${nem.w}-${nem.l} (${pct(nem.p)})`);
+  const most = [...riv].sort((a, b) => b.n - a.n)[0];
+  if (most) h += card('Most played', most.o, `${most.n} games · ${most.w}-${most.l}`);
+  h += `</div><div class="scroll" style="margin-top:10px"><table class="sortable"><thead><tr><th>Opponent</th><th>Record</th><th>Win %</th><th style="text-align:left">Edge</th></tr></thead><tbody>`;
+  [...riv].sort((a, b) => b.p - a.p).forEach(r => {
+    h += `<tr><td>${esc(r.o)}</td><td data-v="${r.w - r.l}">${r.w}-${r.l}</td><td data-v="${r.p}">${pct(r.p)}</td><td style="text-align:left"><span class="bar" style="width:${Math.max(2, r.p * 120)}px;background:${r.p >= .5 ? C.accent : C.warn}"></span></td></tr>`;
+  });
+  h += `</tbody></table></div><div class="note">All games including playoffs, against current members. Favorite and nemesis need at least 5 games.</div></section>`;
+
+  // draft and injuries
+  h += `<section><h2>${tip('Draft & injuries', 'draft')}</h2><div class="cards">`;
+  const D = A.draft;
+  if (D) {
+    const dr = D.by_owner.filter(d => P.some(x => x.owner === d.owner)), drk = dr.findIndex(d => d.owner === IND) + 1, mine = dr.find(d => d.owner === IND);
+    if (mine) h += card('Drafting', sgn(mine.avg) + ' pts/pick', `vs. same position & round · #${drk} of ${dr.length}`, 'draft');
+  }
+  if (M.best_pick) h += card('Best pick', M.best_pick.player, `${sgn(M.best_pick.delta, 0)} pts · Rd ${M.best_pick.round} · ${M.best_pick.year}`, 'draft');
+  if (M.worst_pick) h += card('Worst early pick', M.worst_pick.player, `${sgn(M.worst_pick.delta, 0)} pts · Rd ${M.worst_pick.round} · ${M.worst_pick.year}`, 'draft');
+  const ep = Object.entries(M.early_pos).sort((a, b) => b[1] - a[1]);
+  if (ep.length) h += card('Rounds 1–3 picks', ep[0][0] + '-heavy', ep.map(([k, v]) => `${k} ${v}`).join(' · '));
+  if (L.injuries) {
+    const I = L.injuries, yrs = {}, cost = {};
+    Object.keys(I.den).forEach(k => { const [y, , , o] = k.split('|'); (yrs[o] ??= new Set()).add(y); });
+    I.lost.forEach(x => cost[x.owner] = (cost[x.owner] || 0) + x.cost);
+    const per = o => (cost[o] || 0) / Math.max(1, yrs[o]?.size || 1);
+    const actO = P.map(x => x.owner).filter(o => yrs[o]), irk = [...actO].sort((a, b) => per(b) - per(a)).indexOf(IND) + 1;
+    if (yrs[IND]) h += card('Injury luck', `−${Math.round(per(IND))} pts / season`, `#${irk} of ${actO.length} most hurt · ${I.lost.filter(x => x.owner === IND).length} players lost`, 'injcost');
+  }
+  h += `</div>${L.injuries ? `<div class="note"><a class="olink" data-inj="${esc(IND)}">See ${esc(IND)}'s injuries in detail →</a></div>` : ''}</section>`;
+  return h;
+}
+function drawIndChart(L) {
+  const el = document.getElementById('indchart'); if (!el || typeof Chart === 'undefined') return;
+  const old = Chart.getChart(el); if (old) { old.destroy(); charts = charts.filter(c => c !== old); }
+  const M = L.individuals.find(x => x.owner === IND), S = M.seasons, maxT = Math.max(...S.map(s => s.teams));
+  charts.push(new Chart(el, { type: 'line', data: { labels: S.map(s => s.year), datasets: [
+      { label: 'Final finish', clip: false, data: S.map(s => s.finish), borderColor: C.accent, backgroundColor: S.map(s => s.champ ? '#ffd23f' : C.accent), pointRadius: S.map(s => s.champ ? 7 : 4), tension: .25, spanGaps: true },
+      { label: 'Points-scored rank', clip: false, data: S.map(s => s.pf_rank), borderColor: '#9aa39b', backgroundColor: '#9aa39b', borderDash: [5, 4], pointRadius: 3, tension: .25 }] },
+    options: { maintainAspectRatio: false, layout: { padding: { top: 10 } }, elements: { point: { hitRadius: 8 } }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } },
+        tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${ord(c.raw)}` } } },
+      scales: { y: { reverse: true, min: 1, max: maxT, ticks: { stepSize: 1, callback: v => ord(v) } }, x: { grid: { display: false } } } } }));
+}
+document.addEventListener('change', e => {
+  if (e.target.id !== 'indowner') return;
+  IND = e.target.value; const L = DASH.leagues[cur];
+  $('#indbody').innerHTML = indBody(L); drawIndChart(L);
+  document.querySelectorAll('#indbody table.sortable').forEach(makeSortable);
+});
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-inj]'); if (!a) return;
+  INJ.owner = a.dataset.inj; INJ.year = 'all'; INJ.pos = 'all'; tab = 'inj'; render();
+});
 
 /* ---------------- GLOSSARY / FAQ ---------------- */
 const GLOSS = {
@@ -720,6 +834,7 @@ function drawCharts(L) {
         scales: { y: { grid: { display: false } } } } }));
   };
   if (tab === 'inj') drawInjChart(L);
+  if (tab === 'ind') drawIndChart(L);
   if (tab === 'all') {
     drawAllTimeChart(L, 'luck');
     if (L.alltime.bench) drawAllTimeChart(L, 'bench');

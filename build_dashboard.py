@@ -531,6 +531,80 @@ def compute(lg):
                         round_value=round_value, base_ppg=round(base, 1),
                         lost=sorted(lost, key=lambda r: (r["round"], r["year"], r["pick"])))
 
+    # ---- individual histories (active managers only)
+    latest = seasons[years[-1]]
+    active_ids = {t["owner_id"] for t in latest["teams"]}
+    games_by = defaultdict(list)
+    seasons_by = defaultdict(list)
+    for y in years:
+        S = seasons[y]
+        P = S.get("playoff_teams", 4)
+        fin = {t["owner_id"]: t.get("final_standing") or 0 for t in S["teams"]}
+        made = {o for o, f in fin.items() if S["complete"] and f and f <= P}
+        reg = [m for m in S["matchups"] if not m["playoff"]]
+        exp, act, nweeks, aprec = allplay(reg)
+        pf, pa, wl = defaultdict(float), defaultdict(float), defaultdict(lambda: [0, 0, 0])
+        for m in sorted(S["matchups"], key=lambda m: m["week"]):
+            for o, sc, op, osc in ((m["a"], m["a_score"], m["b"], m["b_score"]), (m["b"], m["b_score"], m["a"], m["a_score"])):
+                if not m["playoff"]:
+                    pf[o] += sc; pa[o] += osc
+                    wl[o][0 if sc > osc else 1 if sc < osc else 2] += 1
+                if o in active_ids and (not m["playoff"] or (o in made and op in made)):
+                    games_by[o].append(dict(y=int(y), w=m["week"], opp=N(op), s=sc, os=osc, po=m["playoff"]))
+        pf_rank = {o: i + 1 for i, o in enumerate(sorted(pf, key=lambda o: -pf[o]))}
+        for t in S["teams"]:
+            o = t["owner_id"]
+            if o not in active_ids:
+                continue
+            g = sum(aprec[o])
+            seasons_by[o].append(dict(year=int(y), team=t["team_name"], w=wl[o][0], l=wl[o][1], t=wl[o][2],
+                                      pf=round(pf[o], 1), pa=round(pa[o], 1), pf_rank=pf_rank.get(o), teams=len(S["teams"]),
+                                      ap=round((aprec[o][0] + 0.5 * aprec[o][2]) / g, 3) if g else None,
+                                      luck=round(act[o] - exp[o], 1), finish=fin[o] if S["complete"] else None,
+                                      playoffs=o in made, champ=S["complete"] and fin[o] == 1, complete=S["complete"]))
+
+    def streak(gs, want):
+        best, cur, start, bs = 0, 0, None, None
+        for g in gs:
+            r = "W" if g["s"] > g["os"] else "L" if g["s"] < g["os"] else "T"
+            if r == want:
+                cur += 1
+                start = start or g
+                if cur > best:
+                    best, bs = cur, (start, g)
+            else:
+                cur, start = 0, None
+        if not bs:
+            return None
+        return dict(n=best, frm=f"{bs[0]['y']} wk {bs[0]['w']}", to=f"{bs[1]['y']} wk {bs[1]['w']}")
+
+    individuals = []
+    for o in active_ids:
+        gs = sorted(games_by[o], key=lambda g: (g["y"], g["w"]))
+        reg_g = [g for g in gs if not g["po"]]
+        po_g = [g for g in gs if g["po"]]
+        close = [g for g in reg_g if abs(g["s"] - g["os"]) < 5 and g["s"] != g["os"]]
+        top = lambda key, rev=True, pool=gs: (sorted(pool, key=key, reverse=rev) or [None])[0]  # noqa: E731
+        g_ = lambda g: g and dict(score=g["s"], opp_score=g["os"], opp=g["opp"], year=g["y"], week=g["w"], playoff=g["po"])  # noqa: E731
+        wins_ = [g for g in gs if g["s"] > g["os"]]
+        losses_ = [g for g in gs if g["s"] < g["os"]]
+        mypicks = [p for p in picks if p["owner"] == N(o)]
+        early = defaultdict(int)
+        for p in mypicks:
+            if p["round"] <= 3 and p.get("pos"):
+                early[p["pos"]] += 1
+        individuals.append(dict(
+            owner=N(o), seasons=sorted(seasons_by[o], key=lambda r: r["year"]),
+            high=g_(top(lambda g: g["s"])), low=g_(top(lambda g: g["s"] if g["s"] > 0 else 999, rev=False)),
+            big_win=g_(top(lambda g: g["s"] - g["os"], pool=wins_)), worst_loss=g_(top(lambda g: g["os"] - g["s"], pool=losses_)),
+            win_streak=streak(reg_g, "W"), lose_streak=streak(reg_g, "L"),
+            playoff=[sum(g["s"] > g["os"] for g in po_g), sum(g["s"] < g["os"] for g in po_g)],
+            close=[sum(g["s"] > g["os"] for g in close), sum(g["s"] < g["os"] for g in close)],
+            best_pick=(sorted(mypicks, key=lambda p: -p["delta"]) or [None])[0],
+            worst_pick=(sorted([p for p in mypicks if p["round"] <= 3], key=lambda p: p["delta"]) or [None])[0],
+            early_pos=dict(early), picks_n=len(mypicks)))
+    individuals.sort(key=lambda r: r["owner"].lower())
+
     alltime = dict(table=table, h2h=dict(owners=owners, m=matrix), records=rec, champions=champions[::-1],
                    luck_seasons=sorted(luck_seasons, key=lambda r: -r["luck"]), bench=bench, draft=draft)
 
@@ -589,7 +663,8 @@ def compute(lg):
                        weekly=dict(weeks=weeks, series=[dict(owner=r["owner"], scores=[scores[r["id"]].get(w) for w in weeks])
                                                         for r in rows]),
                        bench={k: round(v, 1) for k, v in bench_now.items()})
-    return dict(key=lg["key"], name=lg["name"], years=[int(y) for y in years], alltime=alltime, current=current, injuries=injuries)
+    return dict(key=lg["key"], name=lg["name"], years=[int(y) for y in years], alltime=alltime, current=current, injuries=injuries,
+                individuals=individuals)
 
 
 # ----------------------------------------------------------------------------- render
