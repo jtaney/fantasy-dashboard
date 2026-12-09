@@ -105,7 +105,7 @@ def fetch_season(league_id, year, s2, swid, season_year):
                 remaining.setdefault(key, [tid2own[t.team_id], tid2own[opp.team_id]])
 
     # Box scores (ESPN only serves these for 2019+): bench points and player season totals for draft ROI
-    lineups, player_pts = [], defaultdict(float)
+    lineups, player_pts, player_pos = [], defaultdict(float), {}
     if year >= 2019 and matchups:
         for w in range(1, max(m["week"] for m in matchups.values()) + 1):
             try:
@@ -123,13 +123,16 @@ def fetch_season(league_id, year, s2, swid, season_year):
                                         optimal=round(max(actual, optimal_points(lineup)), 2)))
                     for p in lineup:
                         player_pts[p.playerId] += p.points or 0
+                        if getattr(p, "position", None):
+                            player_pos.setdefault(p.playerId, p.position)
 
     draft = []
     for pk in getattr(lg, "draft", None) or []:
         own = tid2own.get(getattr(pk.team, "team_id", None))
         if own:
             pts = round(player_pts[pk.playerId], 1) if player_pts else None
-            draft.append(dict(round=pk.round_num, pick=pk.round_pick, owner=own, player=pk.playerName, pts=pts))
+            draft.append(dict(round=pk.round_num, pick=pk.round_pick, owner=own, player=pk.playerName, pts=pts,
+                              pos=player_pos.get(pk.playerId)))
 
     complete = year < season_year or all(t["final_standing"] for t in teams)
     return dict(year=year, reg_weeks=reg, playoff_teams=lg.settings.playoff_team_count, complete=complete,
@@ -145,7 +148,8 @@ def fetch_league(cfg, s2, swid):
         path = CACHE / f"{key}_{year}.json"
         if path.exists():
             cached = json.loads(path.read_text())
-            if cached.get("complete"):
+            stale = year >= 2019 and cached.get("draft") and "pos" not in cached["draft"][0]
+            if cached.get("complete") and not stale:
                 seasons[str(year)] = cached
                 continue
         print(f"  {cfg['name']} {year}: fetching…")
@@ -240,8 +244,9 @@ def sample_league(key, name, owners, first, last, reg, P, rnd):
         for r in range(1, 16):
             for i, o in enumerate(order if r % 2 else order[::-1]):
                 pts = round(max(4, rnd.gauss(255 - 12 * r, 65)), 1)
-                draft.append(dict(round=r, pick=i + 1, owner=o, pts=pts,
-                                  player=f"{rnd.choice('ABCDEJKLMRST')}. {rnd.choice(LAST)} ({rnd.choice(POS)})"))
+                pos = rnd.choice(POS)
+                draft.append(dict(round=r, pick=i + 1, owner=o, pts=pts, pos=pos,
+                                  player=f"{rnd.choice('ABCDEJKLMRST')}. {rnd.choice(LAST)}"))
         seasons[str(yr)] = dict(year=yr, reg_weeks=reg, playoff_teams=P, complete=complete,
                                 teams=[dict(owner_id=o, owner=o, team_name=tname[o], wins=rec[o],
                                             final_standing=finish.get(o, 0)) for o in owners],
@@ -384,7 +389,8 @@ def compute(lg):
                 by_round[d["round"]].append(d["pts"])
             for d in dp:
                 picks.append(dict(owner=N(d["owner"]), player=d["player"], round=d["round"], pick=d["pick"],
-                                  year=int(y), pts=d["pts"], delta=round(d["pts"] - statistics.mean(by_round[d["round"]]), 1)))
+                                  year=int(y), pts=d["pts"], pos=d.get("pos"),
+                                  base=statistics.mean(by_round[d["round"]])))
 
     latest_owners = {t["owner_id"] for t in seasons[max(years, key=int)]["teams"]}
     table = []
@@ -411,12 +417,40 @@ def compute(lg):
                                            per_week=round(bench_tot[o] / bench_wks[o], 1)) for o in bench_wks],
                                      key=lambda r: -r["per_week"]),
                      worst=sorted(bench_worst, key=lambda r: -r["left"])[:5])
+    # Fair comparison: measure each pick against picks of the SAME POSITION taken in the same round,
+    # pooled across every season. If fewer than 5 others exist, widen to neighbouring rounds until there are.
+    by_pos_round = defaultdict(list)
+    for i, p in enumerate(picks):
+        if p["pos"]:
+            by_pos_round[(p["pos"], p["round"])].append((i, p["pts"]))
+    max_round = max((p["round"] for p in picks), default=0)
+    for i, p in enumerate(picks):
+        if not p["pos"]:
+            p["delta"], p["vs"] = round(p["pts"] - p.pop("base"), 1), "all"
+            continue
+        p.pop("base")
+        for w in range(0, max_round + 1):
+            pool = [pts for r in range(p["round"] - w, p["round"] + w + 1)
+                    for j, pts in by_pos_round.get((p["pos"], r), []) if j != i]
+            if len(pool) >= 5 or w == max_round:
+                break
+        p["delta"] = round(p["pts"] - statistics.mean(pool), 1) if pool else 0.0
+        p["vs"] = f"Rd {p['round']}" if w == 0 else f"Rd {max(1, p['round'] - w)}–{p['round'] + w}"
+        p["vs_n"] = len(pool)
+
     draft = None
     if picks:
         dg = defaultdict(list)
         for p in picks:
             dg[p["owner"]].append(p["delta"])
-        draft = dict(steals=sorted([p for p in picks if p["round"] >= 3], key=lambda p: -p["delta"])[:200],
+        steals_all = sorted([p for p in picks if p["round"] >= 3], key=lambda p: -p["delta"])
+        keep_ids = {id(p) for p in steals_all[:150]}
+        per_pos = defaultdict(int)
+        for p in steals_all:  # also keep the top 60 of each position so position filters stay full
+            if p["pos"] and per_pos[p["pos"]] < 60:
+                per_pos[p["pos"]] += 1
+                keep_ids.add(id(p))
+        draft = dict(steals=[p for p in steals_all if id(p) in keep_ids],
                      busts=sorted([p for p in picks if p["round"] <= 2], key=lambda p: p["delta"]),
                      by_owner=sorted([dict(owner=k, avg=round(statistics.mean(v), 1)) for k, v in dg.items()],
                                      key=lambda r: -r["avg"]))

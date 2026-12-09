@@ -142,6 +142,9 @@
   .faq .ex table.mini th,.faq .ex table.mini td{padding:5px 9px;text-align:left;white-space:normal}
   .faq .ex table.mini td:first-child,.faq .ex table.mini th:first-child{position:static}
   .faq .ex{overflow-x:auto}
+  .pseg{margin:-2px 0 8px}
+  .pseg button{padding:3px 10px;font-size:12px}
+  .posb{display:inline-block;font-size:11px;font-weight:700;line-height:1;padding:3px 5px;border-radius:3px;background:#2a2a2a;color:#9fe58f;border:1px solid #000;vertical-align:1px;margin-left:4px}
   @media (max-width:520px){
     header{padding-top:9px}
     .top h1,#lname{font-size:21px}
@@ -323,8 +326,8 @@ function allTime(L) {
 
   if (A.draft) {
     const owners = [...new Set(A.draft.steals.concat(A.draft.busts).map(p => p.owner).concat(A.draft.by_owner.map(d => d.owner)))];
-    h += `<section class="grid2"><div><div class="sthead"><h2>${tip('Draft steals (round 3+)', 'draft')}</h2>${fseg(L, 'steals', owners)}</div><div id="fb-steals">${SECT.steals(L)}</div></div>
-      <div><div class="sthead"><h2>${tip('Draft busts (rounds 1–2)', 'draft')}</h2>${fseg(L, 'busts', owners)}</div><div id="fb-busts">${SECT.busts(L)}</div></div></section>
+    h += `<section class="grid2"><div><div class="sthead"><h2>${tip('Draft steals (round 3+)', 'draft')}</h2>${fseg(L, 'steals', owners)}</div>${pseg(L, 'steals')}<div id="fb-steals">${SECT.steals(L)}</div></div>
+      <div><div class="sthead"><h2>${tip('Draft busts (rounds 1–2)', 'draft')}</h2>${fseg(L, 'busts', owners)}</div>${pseg(L, 'busts')}<div id="fb-busts">${SECT.busts(L)}</div></div></section>
       <section><div class="sthead"><h2>${tip('Best drafters', 'draft')}</h2>${fseg(L, 'drafters', A.draft.by_owner.map(d => d.owner))}</div><div id="fb-drafters">${SECT.drafters(L)}</div>
       <div class="note">Points are what the player scored while on a roster in your league that season, compared with the average for picks in the same round.</div></section>`;
   }
@@ -370,11 +373,13 @@ const GLOSS = {
     l: [`Each week, the program builds the best legal lineup from everyone on your roster: each starting spot gets the highest-scoring player still available who can play it. The difference from your real lineup is points left on the bench.`,
         `It's hindsight: nobody can set a perfect lineup every week. It's a rough estimate, and ESPN only keeps the lineup data back to 2019.`],
     ex: `You started a receiver who scored 4 while your benched receiver scored 22. That week you left 18 points on the bench.` },
-  draft: { t: 'Draft steals, busts and best drafters', s: `Each pick is compared with the average pick in the same round that year. Steals beat their round by the most; busts fell furthest short.`,
-    l: [`A player's points only count while he was on a roster in your league that season, starting or on the bench.`,
-        `Steals are from round 3 or later, where a big season is a real surprise. Busts are from rounds 1–2, where expectations were highest.`,
+  draft: { t: 'Draft steals, busts and best drafters', s: `Each pick is compared with players of the same position taken in the same round, across every season. Steals beat that average by the most; busts fell furthest short.`,
+    tipEx: `Example: QBs taken in round 9 averaged 180 points. Your round-9 QB scored 260, so he's +80. He's compared only with other late QBs, not with the running backs and receivers taken in that round.`,
+    l: [`Positions score very differently: a decent quarterback outscores most receivers, and kickers barely score at all. So a pick is only compared with the same position, taken in the same round, in any season of your league. If there are fewer than 5 of those to compare with, the comparison widens to the rounds on either side (for example "Rd 8–10") until there are. Each pick shows what it was compared with.`,
+        `A player's points only count while he was on a roster in your league that season, starting or on the bench.`,
+        `Steals are from round 3 or later; busts from rounds 1–2, where expectations were highest. Use the position buttons to see the best and worst picks at just one position.`,
         `Best drafters averages that difference over every pick a manager made. Completed seasons from 2019 on only, the years ESPN has the data for.`],
-    ex: `Round 10 picks averaged 40 points that year. Your 10th-rounder scored 225, so he goes down as +185 pts vs. his round.` },
+    ex: `Running backs taken in round 10 averaged 45 points. Your round-10 running back scored 230, so he goes down as +185 pts: a steal compared with other running backs drafted that late.` },
   dynasty: { t: 'Dynasty', s: 'The manager with the most championships. Ties are broken by the better average finish.' },
   avgfinish: { t: 'Average finish', s: `Your average final place in the league, as ESPN records it after the playoffs. 1.0 would mean winning every season. Completed seasons only.` },
   playoffs: { t: 'Playoffs', s: `How many completed seasons you finished in a playoff spot, based on ESPN's final standings and how many playoff spots the league had that year.` },
@@ -457,7 +462,18 @@ function fseg(L, id, names) {
     .map(([k, l]) => `<button type="button" data-f="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('') + `</div>`;
 }
 const emptyMsg = '<p class="muted" style="padding:12px 14px;margin:0">No one in this group.</p>';
-const pickLi = (p, good) => `<li><span><b>${esc(p.player)}</b><br><span class="muted">${esc(p.owner)} · ${p.year} · Rd ${p.round}.${p.pick}</span></span><span class="${good ? 'pos' : 'neg'}" style="white-space:nowrap">${sgn(p.delta, 0)} pts</span></li>`;
+const POS_ORDER = ['QB', 'RB', 'WR', 'TE', 'K', 'D/ST'];
+const POSF = {};   // list id -> 'all' or a position
+function pseg(L, id) {
+  const list = L.alltime.draft[id], have = POS_ORDER.filter(x => list.some(p => p.pos === x));
+  if (have.length < 2) return '';
+  const f = POSF[id] || 'all';
+  return `<div class="seg fseg pseg" data-pid="${id}">` + [['all', 'All positions'], ...have.map(x => [x, x])]
+    .map(([k, l]) => `<button type="button" data-p="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('') + `</div>`;
+}
+const posOk = (id, p) => { const f = POSF[id] || 'all'; return f === 'all' || p.pos === f; };
+const vsTxt = p => p.vs === 'all' ? 'vs. all picks in the round' : `vs. ${p.pos === 'D/ST' ? 'D/STs' : p.pos + 's'} taken ${p.vs}`;
+const pickLi = (p, good) => `<li><span><b>${esc(p.player)}</b>${p.pos ? ` <span class="posb">${esc(p.pos)}</span>` : ''}<br><span class="muted">${esc(p.owner)} · ${p.year} · Rd ${p.round}.${p.pick} · ${esc(vsTxt(p))}</span></span><span class="${good ? 'pos' : 'neg'}" style="white-space:nowrap">${sgn(p.delta, 0)} pts</span></li>`;
 const SECT = {
   h2h(L) {
     const A = L.alltime, all = A.h2h.owners, idx = all.map((o, i) => i).filter(i => keep(L, 'h2h', all[i]));
@@ -476,15 +492,22 @@ const SECT = {
     });
     return h + `</tbody></table></div>`;
   },
-  steals(L) { const x = L.alltime.draft.steals.filter(p => keep(L, 'steals', p.owner)).slice(0, 6); return `<div class="scroll">${x.length ? `<ol class="list">${x.map(p => pickLi(p, true)).join('')}</ol>` : emptyMsg}</div>`; },
-  busts(L) { const x = L.alltime.draft.busts.filter(p => keep(L, 'busts', p.owner)).slice(0, 6); return `<div class="scroll">${x.length ? `<ol class="list">${x.map(p => pickLi(p, false)).join('')}</ol>` : emptyMsg}</div>`; },
+  steals(L) { const x = L.alltime.draft.steals.filter(p => keep(L, 'steals', p.owner) && posOk('steals', p)).slice(0, 6); return `<div class="scroll">${x.length ? `<ol class="list">${x.map(p => pickLi(p, true)).join('')}</ol>` : emptyMsg}</div>`; },
+  busts(L) { const x = L.alltime.draft.busts.filter(p => keep(L, 'busts', p.owner) && posOk('busts', p)).slice(0, 6); return `<div class="scroll">${x.length ? `<ol class="list">${x.map(p => pickLi(p, false)).join('')}</ol>` : emptyMsg}</div>`; },
   drafters(L) {
     const x = L.alltime.draft.by_owner.filter(d => keep(L, 'drafters', d.owner));
     return `<div class="scroll">${x.length ? `<ol class="list">${x.map((d, i) => `<li><span>${i + 1}. ${esc(d.owner)}</span><span class="${cls(d.avg)}">${sgn(d.avg)} pts/pick vs. round avg</span></li>`).join('')}</ol>` : emptyMsg}</div>`;
   },
 };
 document.addEventListener('click', e => {
-  const b = e.target.closest('.fseg button'); if (!b) return;
+  const b = e.target.closest('.pseg button'); if (!b) return;
+  const seg = b.closest('.pseg'), id = seg.dataset.pid;
+  POSF[id] = b.dataset.p;
+  seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  document.getElementById('fb-' + id).innerHTML = SECT[id](DASH.leagues[cur]);
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('.fseg:not(.pseg) button'); if (!b) return;
   const seg = b.closest('.fseg'), id = seg.dataset.fid, L = DASH.leagues[cur];
   FILT[id] = b.dataset.f;
   seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
